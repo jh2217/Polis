@@ -72,6 +72,15 @@ namespace Polis.Sim.Tests
         }
 
         [Test]
+        public void Generate_UpstreamAreaFollowsTheFilledHeights()
+        {
+            var state = MapGenerator.Generate(new MapSize(24, 24), new SimRng(1), Seeded(8));
+
+            var expected = FlowAccumulation.UpstreamArea(FlowDirectionGenerator.Generate(state.FilledHeights));
+            CollectionAssert.AreEqual(expected.Data, state.UpstreamArea.Data);
+        }
+
+        [Test]
         public void Generate_HigherGroundIsColder()
         {
             var state = MapGenerator.Generate(new MapSize(24, 24), new SimRng(1), Seeded(8));

@@ -29,6 +29,10 @@ namespace Polis.Unity.Rendering
         [SerializeField] private Ramp depressionColors = new Ramp(new Color(0.85f, 0.85f, 0.8f), new Color(0.4f, 0.7f, 0.9f), new Color(0.05f, 0.2f, 0.6f));
         [Tooltip("Depression depth in height steps shown as the lowest and highest depression color.")]
         [SerializeField] private Vector2 depressionRange = new Vector2(0f, 10f);
+        [Tooltip("Upstream area colors: low = land nothing drains through, high = the largest rivers.")]
+        [SerializeField] private Ramp upstreamAreaColors = new Ramp(new Color(0.85f, 0.82f, 0.72f), new Color(0.35f, 0.65f, 0.85f), new Color(0.05f, 0.15f, 0.55f));
+        [Tooltip("Upstream area in tiles shown as the lowest and highest upstream area color, on a logarithmic scale.")]
+        [SerializeField] private Vector2 upstreamAreaRange = new Vector2(1f, 10000f);
         [Tooltip("Surface humidity colors: low = dry air at ground level, high = saturated (fog).")]
         [SerializeField] private Ramp surfaceHumidityColors = new Ramp(new Color(0.9f, 0.75f, 0.45f), new Color(0.55f, 0.8f, 0.7f), new Color(0.85f, 0.9f, 1f));
         [Tooltip("Outline every tile on the terrain. Toggle at runtime from the inspector.")]
@@ -58,6 +62,7 @@ namespace Polis.Unity.Rendering
             Precipitation,
             SurfaceHumidity,
             Depressions,
+            UpstreamArea,
         }
 
         private MapHost _host;
@@ -127,6 +132,9 @@ namespace Polis.Unity.Rendering
                     return Heatmap.ToTexture(_state.SurfaceHumidity, 0f, 1f, surfaceHumidityColors.Low, surfaceHumidityColors.Mid, surfaceHumidityColors.High);
                 case DebugField.Depressions:
                     return Heatmap.ToTexture(DepressionDepth(), depressionRange.x, depressionRange.y, depressionColors.Low, depressionColors.Mid, depressionColors.High);
+                case DebugField.UpstreamArea:
+                    return Heatmap.ToTexture(Log10(_state.UpstreamArea), Mathf.Log10(Mathf.Max(upstreamAreaRange.x, 1f)), Mathf.Log10(Mathf.Max(upstreamAreaRange.y, 1f)),
+                        upstreamAreaColors.Low, upstreamAreaColors.Mid, upstreamAreaColors.High);
                 default:
                     return Heatmap.ToTexture(_state.Heights, _state.MaxHeight, elevationColors.Low, elevationColors.Mid, elevationColors.High);
             }
@@ -139,6 +147,15 @@ namespace Polis.Unity.Rendering
             for (int i = 0; i < depth.Data.Length; i++)
                 depth.Data[i] = _state.FilledHeights.Data[i] - _state.Heights.Data[i];
             return depth;
+        }
+
+        // Upstream area spans from 1 tile to the whole map, so it is shown by its order of magnitude.
+        private static FloatMap Log10(FloatMap field)
+        {
+            var log = new FloatMap(field.Size);
+            for (int i = 0; i < log.Data.Length; i++)
+                log.Data[i] = Mathf.Log10(field.Data[i]);
+            return log;
         }
 
         private void EnsureTerrainObject()

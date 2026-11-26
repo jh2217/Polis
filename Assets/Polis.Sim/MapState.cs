@@ -14,6 +14,12 @@ namespace Polis.Sim
         /// </summary>
         public HeightMap FilledHeights { get; }
 
+        /// <summary>
+        /// How much land drains through every vertex, in tiles: the vertex itself plus all the land upstream of it.
+        /// Streams and rivers run where it is large.
+        /// </summary>
+        public FloatMap UpstreamArea { get; }
+
         /// <summary>Flatness in [0, 1] at every vertex; the generator lets less fine detail through where it is high.</summary>
         public FloatMap Flatness { get; }
 
@@ -43,10 +49,11 @@ namespace Polis.Sim
         /// <summary>Highest vertex height in the map, in height steps (see CityScale.MetersPerHeightUnit).</summary>
         public int MaxHeight { get; }
 
-        public MapState(HeightMap heights, HeightMap filledHeights, FloatMap flatness, FloatMap temperature, FloatMap temperatureIndex, FloatMap precipitation, FloatMap precipitationIndex, FloatMap surfaceHumidity)
+        public MapState(HeightMap heights, HeightMap filledHeights, FloatMap upstreamArea, FloatMap flatness, FloatMap temperature, FloatMap temperatureIndex, FloatMap precipitation, FloatMap precipitationIndex, FloatMap surfaceHumidity)
         {
             Heights = heights ?? throw new ArgumentNullException(nameof(heights));
             FilledHeights = filledHeights ?? throw new ArgumentNullException(nameof(filledHeights));
+            UpstreamArea = upstreamArea ?? throw new ArgumentNullException(nameof(upstreamArea));
             Flatness = flatness ?? throw new ArgumentNullException(nameof(flatness));
             Temperature = temperature ?? throw new ArgumentNullException(nameof(temperature));
             TemperatureIndex = temperatureIndex ?? throw new ArgumentNullException(nameof(temperatureIndex));
