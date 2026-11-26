@@ -1,11 +1,12 @@
 using System;
 using Polis.Sim.Climate;
 using Polis.Sim.Grids;
+using Polis.Sim.Hydrology;
 using Polis.Sim.Terrain;
 
 namespace Polis.Sim
 {
-    /// <summary>Runs the generators in order (elevation, temperature, then precipitation) and gathers their output into a MapState.</summary>
+    /// <summary>Runs the generators in order (elevation, pit filling, temperature, then precipitation) and gathers their output into a MapState.</summary>
     public static class MapGenerator
     {
         /// <param name="size">Map size in tiles.</param>
@@ -14,9 +15,10 @@ namespace Polis.Sim
         {
             settings = settings.Validated();
             var elevation = ElevationGenerator.Generate(size, rng, settings.Elevation, CityScale.Grid);
+            var filledHeights = PitFilling.Filled(elevation.Heights);
             var temperature = TemperatureGenerator.Generate(elevation.Heights, settings.Climate);
             var precipitation = PrecipitationGenerator.Generate(temperature.Temperature, settings.Climate);
-            return new MapState(elevation.Heights, elevation.Flatness, temperature.Temperature, temperature.TemperatureIndex, precipitation.Precipitation, precipitation.PrecipitationIndex, precipitation.SurfaceHumidity);
+            return new MapState(elevation.Heights, filledHeights, elevation.Flatness, temperature.Temperature, temperature.TemperatureIndex, precipitation.Precipitation, precipitation.PrecipitationIndex, precipitation.SurfaceHumidity);
         }
     }
 }

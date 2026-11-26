@@ -8,6 +8,12 @@ namespace Polis.Sim
     {
         public HeightMap Heights { get; }
 
+        /// <summary>
+        /// Heights with every depression filled to the level at which it overflows, so water can reach the map's edge
+        /// from every vertex without going uphill. Where it is above Heights, a lake could stand.
+        /// </summary>
+        public HeightMap FilledHeights { get; }
+
         /// <summary>Flatness in [0, 1] at every vertex; the generator lets less fine detail through where it is high.</summary>
         public FloatMap Flatness { get; }
 
@@ -37,9 +43,10 @@ namespace Polis.Sim
         /// <summary>Highest vertex height in the map, in height steps (see CityScale.MetersPerHeightUnit).</summary>
         public int MaxHeight { get; }
 
-        public MapState(HeightMap heights, FloatMap flatness, FloatMap temperature, FloatMap temperatureIndex, FloatMap precipitation, FloatMap precipitationIndex, FloatMap surfaceHumidity)
+        public MapState(HeightMap heights, HeightMap filledHeights, FloatMap flatness, FloatMap temperature, FloatMap temperatureIndex, FloatMap precipitation, FloatMap precipitationIndex, FloatMap surfaceHumidity)
         {
             Heights = heights ?? throw new ArgumentNullException(nameof(heights));
+            FilledHeights = filledHeights ?? throw new ArgumentNullException(nameof(filledHeights));
             Flatness = flatness ?? throw new ArgumentNullException(nameof(flatness));
             Temperature = temperature ?? throw new ArgumentNullException(nameof(temperature));
             TemperatureIndex = temperatureIndex ?? throw new ArgumentNullException(nameof(temperatureIndex));

@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using Polis.Sim.Grids;
+using Polis.Sim.Hydrology;
 
 namespace Polis.Sim.Tests
 {
@@ -60,6 +61,14 @@ namespace Polis.Sim.Tests
 
             CollectionAssert.AreNotEqual(a.Heights.Data, b.Heights.Data);
             CollectionAssert.AreNotEqual(a.Temperature.Data, b.Temperature.Data);
+        }
+
+        [Test]
+        public void Generate_FilledHeightsAreTheHeightsWithTheirDepressionsFilled()
+        {
+            var state = MapGenerator.Generate(new MapSize(24, 24), new SimRng(1), Seeded(8));
+
+            CollectionAssert.AreEqual(PitFilling.Filled(state.Heights).Data, state.FilledHeights.Data);
         }
 
         [Test]

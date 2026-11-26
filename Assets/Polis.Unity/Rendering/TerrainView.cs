@@ -1,4 +1,5 @@
 using Polis.Sim;
+using Polis.Sim.Grids;
 using UnityEngine;
 
 namespace Polis.Unity.Rendering
@@ -24,6 +25,10 @@ namespace Polis.Unity.Rendering
         [SerializeField] private Ramp precipitationColors = new Ramp(new Color(0.85f, 0.7f, 0.4f), new Color(0.4f, 0.7f, 0.35f), new Color(0.1f, 0.35f, 0.75f));
         [Tooltip("Precipitation in mm per year shown as the lowest and highest precipitation color.")]
         [SerializeField] private Vector2 precipitationRange = new Vector2(0f, 3000f);
+        [Tooltip("Depression colors: low = ground that drains, high = deepest standing water if every depression filled into a lake.")]
+        [SerializeField] private Ramp depressionColors = new Ramp(new Color(0.85f, 0.85f, 0.8f), new Color(0.4f, 0.7f, 0.9f), new Color(0.05f, 0.2f, 0.6f));
+        [Tooltip("Depression depth in height steps shown as the lowest and highest depression color.")]
+        [SerializeField] private Vector2 depressionRange = new Vector2(0f, 10f);
         [Tooltip("Surface humidity colors: low = dry air at ground level, high = saturated (fog).")]
         [SerializeField] private Ramp surfaceHumidityColors = new Ramp(new Color(0.9f, 0.75f, 0.45f), new Color(0.55f, 0.8f, 0.7f), new Color(0.85f, 0.9f, 1f));
         [Tooltip("Outline every tile on the terrain. Toggle at runtime from the inspector.")]
@@ -52,6 +57,7 @@ namespace Polis.Unity.Rendering
             Temperature,
             Precipitation,
             SurfaceHumidity,
+            Depressions,
         }
 
         private MapHost _host;
@@ -119,9 +125,20 @@ namespace Polis.Unity.Rendering
                     return Heatmap.ToTexture(_state.Precipitation, precipitationRange.x, precipitationRange.y, precipitationColors.Low, precipitationColors.Mid, precipitationColors.High);
                 case DebugField.SurfaceHumidity:
                     return Heatmap.ToTexture(_state.SurfaceHumidity, 0f, 1f, surfaceHumidityColors.Low, surfaceHumidityColors.Mid, surfaceHumidityColors.High);
+                case DebugField.Depressions:
+                    return Heatmap.ToTexture(DepressionDepth(), depressionRange.x, depressionRange.y, depressionColors.Low, depressionColors.Mid, depressionColors.High);
                 default:
                     return Heatmap.ToTexture(_state.Heights, _state.MaxHeight, elevationColors.Low, elevationColors.Mid, elevationColors.High);
             }
+        }
+
+        /// <summary>How far each vertex lies below the level its depression fills to, in height steps; 0 where the ground drains.</summary>
+        private FloatMap DepressionDepth()
+        {
+            var depth = new FloatMap(_state.Size);
+            for (int i = 0; i < depth.Data.Length; i++)
+                depth.Data[i] = _state.FilledHeights.Data[i] - _state.Heights.Data[i];
+            return depth;
         }
 
         private void EnsureTerrainObject()
