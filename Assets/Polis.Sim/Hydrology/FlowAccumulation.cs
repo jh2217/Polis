@@ -4,31 +4,47 @@ using Polis.Sim.Grids;
 namespace Polis.Sim.Hydrology
 {
     /// <summary>
-    /// How much land drains through each vertex: the vertex itself plus every vertex upstream of it, following the
-    /// flow directions. Each vertex stands for one tile of land, so the result is in tiles; large values mark where
-    /// streams and rivers run. Works on vertices, at any scale.
+    /// Adds up what drains through each vertex: its own share plus everything upstream of it, following the flow
+    /// directions. Used for discharge, the water a stream carries, which marks where streams and rivers run.
     ///
     /// Vertices are processed in topological order (every vertex after all those flowing into it), which takes linear
     /// time and no recursion however long the rivers are.
     /// </summary>
     internal static class FlowAccumulation
     {
-        /// <summary>The upstream area of every vertex in tiles, at least 1.</summary>
-        public static FloatMap UpstreamArea(FlowDirections flow)
+        private const float SecondsPerYear = 365.25f * 24f * 60f * 60f;
+        private const float MetersPerMillimeter = 0.001f;
+
+        /// <summary>
+        /// The water flowing through every vertex, in cubic metres per second, from the runoff of all the land that
+        /// drains through it. Each vertex stands for one cell of land.
+        /// </summary>
+        /// <param name="runoff">Runoff at every vertex in mm per year (see Runoff), with the same vertex layout as flow.</param>
+        public static FloatMap Discharge(FlowDirections flow, FloatMap runoff, GridScale scale)
+        {
+            float cellArea = scale.MetersPerCell * scale.MetersPerCell;
+            var local = new FloatMap(runoff.Size);
+            for (int i = 0; i < local.Data.Length; i++)
+                local.Data[i] = runoff.Data[i] * MetersPerMillimeter * cellArea / SecondsPerYear;
+            return Accumulated(flow, local);
+        }
+
+        /// <summary>Every vertex's own value plus the values of all the vertices upstream of it.</summary>
+        public static FloatMap Accumulated(FlowDirections flow, FloatMap own)
         {
             var size = flow.VertexSize;
-            var area = new FloatMap(flow.Size);
-            var inflows = new int[area.Data.Length];
+            var total = new FloatMap(flow.Size);
+            var inflows = new int[total.Data.Length];
 
             for (int y = 0; y < size.Y; y++)
             for (int x = 0; x < size.X; x++)
             {
-                area[x, y] = 1f;
+                total[x, y] = own[x, y];
                 var next = flow.Downstream(x, y);
                 if (next.HasValue) inflows[flow.Index(next.Value.x, next.Value.y)]++;
             }
 
-            // Start from the vertices nothing flows into, and pass each vertex's area on once all its inflows are in.
+            // Start from the vertices nothing flows into, and pass each vertex's total on once all its inflows are in.
             var ready = new Queue<(int x, int y)>();
             for (int y = 0; y < size.Y; y++)
             for (int x = 0; x < size.X; x++)
@@ -40,10 +56,10 @@ namespace Polis.Sim.Hydrology
                 var next = flow.Downstream(x, y);
                 if (!next.HasValue) continue;
                 var (nx, ny) = next.Value;
-                area[nx, ny] += area[x, y];
+                total[nx, ny] += total[x, y];
                 if (--inflows[flow.Index(nx, ny)] == 0) ready.Enqueue((nx, ny));
             }
-            return area;
+            return total;
         }
     }
 }

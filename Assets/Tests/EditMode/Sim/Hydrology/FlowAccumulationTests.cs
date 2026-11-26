@@ -15,20 +15,45 @@ namespace Polis.Sim.Tests.Hydrology
             return FlowDirectionGenerator.Generate(PitFilling.Filled(map));
         }
 
+        private static FloatMap Uniform(MapSize size, float value)
+        {
+            var map = new FloatMap(size);
+            for (int i = 0; i < map.Data.Length; i++) map.Data[i] = value;
+            return map;
+        }
+
+        // A different value at every vertex, so a total that counted a vertex twice or missed one cannot come out right.
+        private static FloatMap Distinct(MapSize size)
+        {
+            var map = new FloatMap(size);
+            for (int i = 0; i < map.Data.Length; i++) map.Data[i] = 1f + (i % 7) * 0.25f;
+            return map;
+        }
+
+        // Discharge where water leaves the map, which all the water on the map must reach.
+        private static float LeavingTheMap(FlowDirections flow, FloatMap total)
+        {
+            float leaving = 0f;
+            for (int y = 0; y < flow.VertexSize.Y; y++)
+            for (int x = 0; x < flow.VertexSize.X; x++)
+                if (!flow[x, y].HasValue) leaving += total[x, y];
+            return leaving;
+        }
+
         [Test]
-        public void UpstreamArea_CountsEveryVertexAlongAStraightChannel()
+        public void Accumulated_AddsUpAlongAStraightChannel()
         {
             // One row of 5 vertices, all flowing west; water leaves at the west end.
             var flow = new FlowDirections(new MapSize(4, 0));
             for (int x = 1; x <= 4; x++) flow[x, 0] = CompassDirection.West;
 
-            var area = FlowAccumulation.UpstreamArea(flow);
+            var total = FlowAccumulation.Accumulated(flow, Uniform(flow.Size, 1f));
 
-            for (int x = 0; x <= 4; x++) Assert.AreEqual(5 - x, area[x, 0], $"at {x}");
+            for (int x = 0; x <= 4; x++) Assert.AreEqual(5 - x, total[x, 0], $"at {x}");
         }
 
         [Test]
-        public void UpstreamArea_AddsUpWhereStreamsJoin()
+        public void Accumulated_AddsUpWhereStreamsJoin()
         {
             // 3 x 3 vertices: streams from the east, north (fed by the north-east corner) and south join at the centre,
             // which flows west off the map. The other corners drain off the map on their own.
@@ -39,70 +64,109 @@ namespace Polis.Sim.Tests.Hydrology
             flow[1, 0] = CompassDirection.North;
             flow[1, 1] = CompassDirection.West;
 
-            var area = FlowAccumulation.UpstreamArea(flow);
+            var total = FlowAccumulation.Accumulated(flow, Uniform(flow.Size, 1f));
 
-            Assert.AreEqual(2, area[1, 2]);
-            Assert.AreEqual(5, area[1, 1]);
-            Assert.AreEqual(6, area[0, 1]);
-            Assert.AreEqual(1, area[0, 0]);
-            Assert.AreEqual(1, area[0, 2]);
-            Assert.AreEqual(1, area[2, 0]);
+            Assert.AreEqual(2, total[1, 2]);
+            Assert.AreEqual(5, total[1, 1]);
+            Assert.AreEqual(6, total[0, 1]);
+            Assert.AreEqual(1, total[0, 0]);
+            Assert.AreEqual(1, total[0, 2]);
+            Assert.AreEqual(1, total[2, 0]);
         }
 
         [Test]
-        public void UpstreamArea_AllTheLandDrainsOffTheMap()
+        public void Accumulated_EverythingLeavesTheMap()
         {
             var flow = RoughFlow(32, 3);
+            var own = Distinct(flow.Size);
 
-            var area = FlowAccumulation.UpstreamArea(flow);
+            var total = FlowAccumulation.Accumulated(flow, own);
 
-            float leaving = 0f;
-            for (int y = 0; y < flow.VertexSize.Y; y++)
-            for (int x = 0; x < flow.VertexSize.X; x++)
-                if (!flow[x, y].HasValue) leaving += area[x, y];
-            Assert.AreEqual(flow.VertexSize.Count, leaving);
+            float all = 0f;
+            foreach (float v in own.Data) all += v;
+            Assert.AreEqual(all, LeavingTheMap(flow, total), all * 1e-5f);
         }
 
         [Test]
-        public void UpstreamArea_IsTheVertexItselfPlusEverythingFlowingIntoIt()
+        public void Accumulated_IsTheVertexsOwnPlusEverythingFlowingIntoIt()
         {
             var flow = RoughFlow(32, 5);
+            var own = Distinct(flow.Size);
 
-            var area = FlowAccumulation.UpstreamArea(flow);
+            var total = FlowAccumulation.Accumulated(flow, own);
 
-            var inflow = new float[area.Data.Length];
+            var inflow = new float[total.Data.Length];
             for (int y = 0; y < flow.VertexSize.Y; y++)
             for (int x = 0; x < flow.VertexSize.X; x++)
             {
                 var next = flow.Downstream(x, y);
-                if (next.HasValue) inflow[flow.Index(next.Value.x, next.Value.y)] += area[x, y];
+                if (next.HasValue) inflow[flow.Index(next.Value.x, next.Value.y)] += total[x, y];
             }
-            for (int i = 0; i < inflow.Length; i++) Assert.AreEqual(1f + inflow[i], area.Data[i], $"at vertex {i}");
+            for (int i = 0; i < inflow.Length; i++)
+                Assert.AreEqual(own.Data[i] + inflow[i], total.Data[i], 1e-3f, $"at vertex {i}");
         }
 
         [Test]
-        public void UpstreamArea_GrowsDownstream()
+        public void Accumulated_GrowsDownstream()
         {
             var flow = RoughFlow(32, 7);
 
-            var area = FlowAccumulation.UpstreamArea(flow);
+            var total = FlowAccumulation.Accumulated(flow, Uniform(flow.Size, 1f));
 
             for (int y = 0; y < flow.VertexSize.Y; y++)
             for (int x = 0; x < flow.VertexSize.X; x++)
             {
                 var next = flow.Downstream(x, y);
-                if (next.HasValue) Assert.Greater(area[next.Value.x, next.Value.y], area[x, y], $"at ({x}, {y})");
+                if (next.HasValue) Assert.Greater(total[next.Value.x, next.Value.y], total[x, y], $"at ({x}, {y})");
             }
         }
 
         [Test]
-        public void UpstreamArea_IsOneWhereNothingFlowsIn()
+        public void Accumulated_IsTheVertexsOwnWhereNothingFlowsIn()
         {
             var flow = new FlowDirections(new MapSize(3, 3));
+            var own = Distinct(flow.Size);
 
-            var area = FlowAccumulation.UpstreamArea(flow);
+            var total = FlowAccumulation.Accumulated(flow, own);
 
-            foreach (float a in area.Data) Assert.AreEqual(1f, a);
+            CollectionAssert.AreEqual(own.Data, total.Data);
+        }
+
+        [Test]
+        public void Discharge_OfOneSquareKilometreAtOneMetreOfRunoffAYear()
+        {
+            // A single vertex standing for 1 km x 1 km of land: 1000 mm a year over 1 km^2 is 10^6 m^3 a year,
+            // which is 0.0317 m^3/s.
+            var flow = new FlowDirections(new MapSize(0, 0));
+
+            var discharge = FlowAccumulation.Discharge(flow, Uniform(flow.Size, 1000f), new GridScale(1000f, 1f));
+
+            Assert.AreEqual(1e6f / (365.25f * 24f * 3600f), discharge[0, 0], 1e-5f);
+        }
+
+        [Test]
+        public void Discharge_IsTheSameLandAtAnyCellSize()
+        {
+            // The same 100 m of channel, as 2 cells of 50 m and as 10 cells of 10 m, gathers the same water.
+            var coarse = new FlowDirections(new MapSize(1, 0));
+            coarse[1, 0] = CompassDirection.West;
+            var fine = new FlowDirections(new MapSize(9, 0));
+            for (int x = 1; x <= 9; x++) fine[x, 0] = CompassDirection.West;
+
+            var coarseDischarge = FlowAccumulation.Discharge(coarse, Uniform(coarse.Size, 500f), new GridScale(50f, 1f));
+            var fineDischarge = FlowAccumulation.Discharge(fine, Uniform(fine.Size, 500f), new GridScale(10f, 1f));
+
+            Assert.AreEqual(coarseDischarge[0, 0], fineDischarge[0, 0], coarseDischarge[0, 0] * 1e-5f);
+        }
+
+        [Test]
+        public void Discharge_IsZeroWithoutRunoff()
+        {
+            var flow = RoughFlow(16, 9);
+
+            var discharge = FlowAccumulation.Discharge(flow, Uniform(flow.Size, 0f), new GridScale(10f, 2f));
+
+            foreach (float q in discharge.Data) Assert.AreEqual(0f, q);
         }
     }
 }

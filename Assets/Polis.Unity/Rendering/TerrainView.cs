@@ -29,10 +29,14 @@ namespace Polis.Unity.Rendering
         [SerializeField] private Ramp depressionColors = new Ramp(new Color(0.85f, 0.85f, 0.8f), new Color(0.4f, 0.7f, 0.9f), new Color(0.05f, 0.2f, 0.6f));
         [Tooltip("Depression depth in height steps shown as the lowest and highest depression color.")]
         [SerializeField] private Vector2 depressionRange = new Vector2(0f, 10f);
-        [Tooltip("Upstream area colors: low = land nothing drains through, high = the largest rivers.")]
-        [SerializeField] private Ramp upstreamAreaColors = new Ramp(new Color(0.85f, 0.82f, 0.72f), new Color(0.35f, 0.65f, 0.85f), new Color(0.05f, 0.15f, 0.55f));
-        [Tooltip("Upstream area in tiles shown as the lowest and highest upstream area color, on a logarithmic scale.")]
-        [SerializeField] private Vector2 upstreamAreaRange = new Vector2(1f, 10000f);
+        [Tooltip("Discharge colors: low = land nothing drains through, high = the largest rivers.")]
+        [SerializeField] private Ramp dischargeColors = new Ramp(new Color(0.85f, 0.82f, 0.72f), new Color(0.35f, 0.65f, 0.85f), new Color(0.05f, 0.15f, 0.55f));
+        [Tooltip("Discharge in cubic metres per second shown as the lowest and highest discharge color, on a logarithmic scale.")]
+        [SerializeField] private Vector2 dischargeRange = new Vector2(1e-6f, 1f);
+        [Tooltip("River colors: low = no stream, high = the widest river within the range below.")]
+        [SerializeField] private Ramp riverColors = new Ramp(new Color(0.85f, 0.82f, 0.72f), new Color(0.3f, 0.6f, 0.9f), new Color(0.05f, 0.15f, 0.55f));
+        [Tooltip("River width in metres shown as the lowest and highest river color.")]
+        [SerializeField] private Vector2 riverWidthRange = new Vector2(0f, 2f);
         [Tooltip("Surface humidity colors: low = dry air at ground level, high = saturated (fog).")]
         [SerializeField] private Ramp surfaceHumidityColors = new Ramp(new Color(0.9f, 0.75f, 0.45f), new Color(0.55f, 0.8f, 0.7f), new Color(0.85f, 0.9f, 1f));
         [Tooltip("Outline every tile on the terrain. Toggle at runtime from the inspector.")]
@@ -62,7 +66,8 @@ namespace Polis.Unity.Rendering
             Precipitation,
             SurfaceHumidity,
             Depressions,
-            UpstreamArea,
+            Discharge,
+            Rivers,
         }
 
         private MapHost _host;
@@ -132,9 +137,11 @@ namespace Polis.Unity.Rendering
                     return Heatmap.ToTexture(_state.SurfaceHumidity, 0f, 1f, surfaceHumidityColors.Low, surfaceHumidityColors.Mid, surfaceHumidityColors.High);
                 case DebugField.Depressions:
                     return Heatmap.ToTexture(DepressionDepth(), depressionRange.x, depressionRange.y, depressionColors.Low, depressionColors.Mid, depressionColors.High);
-                case DebugField.UpstreamArea:
-                    return Heatmap.ToTexture(Log10(_state.UpstreamArea), Mathf.Log10(Mathf.Max(upstreamAreaRange.x, 1f)), Mathf.Log10(Mathf.Max(upstreamAreaRange.y, 1f)),
-                        upstreamAreaColors.Low, upstreamAreaColors.Mid, upstreamAreaColors.High);
+                case DebugField.Discharge:
+                    return Heatmap.ToTexture(Log10(_state.Discharge), Log10Of(dischargeRange.x), Log10Of(dischargeRange.y),
+                        dischargeColors.Low, dischargeColors.Mid, dischargeColors.High);
+                case DebugField.Rivers:
+                    return Heatmap.ToTexture(_state.RiverWidth, riverWidthRange.x, riverWidthRange.y, riverColors.Low, riverColors.Mid, riverColors.High);
                 default:
                     return Heatmap.ToTexture(_state.Heights, _state.MaxHeight, elevationColors.Low, elevationColors.Mid, elevationColors.High);
             }
@@ -149,14 +156,17 @@ namespace Polis.Unity.Rendering
             return depth;
         }
 
-        // Upstream area spans from 1 tile to the whole map, so it is shown by its order of magnitude.
+        // Discharge spans many orders of magnitude, from one tile's runoff to a river's, so it is shown by its order of
+        // magnitude. Zero, as in a dry region, shows as the lowest color.
         private static FloatMap Log10(FloatMap field)
         {
             var log = new FloatMap(field.Size);
             for (int i = 0; i < log.Data.Length; i++)
-                log.Data[i] = Mathf.Log10(field.Data[i]);
+                log.Data[i] = Log10Of(field.Data[i]);
             return log;
         }
+
+        private static float Log10Of(float value) => Mathf.Log10(Mathf.Max(value, 1e-12f));
 
         private void EnsureTerrainObject()
         {

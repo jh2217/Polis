@@ -72,12 +72,44 @@ namespace Polis.Sim.Tests
         }
 
         [Test]
-        public void Generate_UpstreamAreaFollowsTheFilledHeights()
+        public void Generate_AllTheRunoffLeavesTheMap()
+        {
+            var size = new MapSize(24, 24);
+            var state = MapGenerator.Generate(size, new SimRng(1), Seeded(8));
+
+            var flow = FlowDirectionGenerator.Generate(state.FilledHeights);
+            var runoff = Runoff.Of(state.Precipitation, state.Temperature);
+            float cellArea = CityScale.MetersPerTile * CityScale.MetersPerTile;
+            float secondsPerYear = 365.25f * 24f * 3600f;
+            float expected = 0f, leaving = 0f;
+            for (int y = 0; y <= size.Y; y++)
+            for (int x = 0; x <= size.X; x++)
+            {
+                expected += runoff[x, y] / 1000f * cellArea / secondsPerYear;
+                if (!flow[x, y].HasValue) leaving += state.Discharge[x, y];
+            }
+            Assert.Greater(expected, 0f);
+            Assert.AreEqual(expected, leaving, expected * 1e-4f);
+        }
+
+        [Test]
+        public void Generate_ADryRegionHasNoStreams()
+        {
+            var settings = Seeded(8);
+            settings.Climate.AnnualPrecipitation = 0f;
+
+            var state = MapGenerator.Generate(new MapSize(24, 24), new SimRng(1), settings);
+
+            foreach (float q in state.Discharge.Data) Assert.AreEqual(0f, q);
+            foreach (float w in state.RiverWidth.Data) Assert.AreEqual(0f, w);
+        }
+
+        [Test]
+        public void Generate_RiverWidthFollowsTheDischarge()
         {
             var state = MapGenerator.Generate(new MapSize(24, 24), new SimRng(1), Seeded(8));
 
-            var expected = FlowAccumulation.UpstreamArea(FlowDirectionGenerator.Generate(state.FilledHeights));
-            CollectionAssert.AreEqual(expected.Data, state.UpstreamArea.Data);
+            CollectionAssert.AreEqual(Rivers.Width(state.Discharge).Data, state.RiverWidth.Data);
         }
 
         [Test]
