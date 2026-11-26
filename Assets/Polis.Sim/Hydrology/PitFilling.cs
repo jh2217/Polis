@@ -13,12 +13,13 @@ namespace Polis.Sim.Hydrology
     /// Uses Priority-Flood (Barnes, Lehman and Mulla, 2014): flood inward from the map's edge, always continuing from
     /// the lowest vertex reached so far. A vertex reached from a higher one lies in a depression and is raised to that
     /// level. Heights are whole height steps, so the queue is a bucket per height and the fill takes linear time.
-    /// Works on vertices and height steps, at any scale.
+    /// Water moves between the four neighbours east, north, west and south, as in the water simulation, so a gap
+    /// between two diagonal neighbours does not let a depression drain. Works on vertices and height steps, at any scale.
     /// </summary>
     internal static class PitFilling
     {
         private static readonly (int dx, int dy)[] Neighbors =
-            ((CompassDirection[])Enum.GetValues(typeof(CompassDirection))).Select(d => d.Step()).ToArray();
+            ((CompassDirection[])Enum.GetValues(typeof(CompassDirection))).Where(d => d.IsCardinal()).Select(d => d.Step()).ToArray();
 
         /// <summary>A new map with every depression in heights filled to its overflow level; elsewhere the heights are unchanged.</summary>
         public static HeightMap Filled(HeightMap heights)

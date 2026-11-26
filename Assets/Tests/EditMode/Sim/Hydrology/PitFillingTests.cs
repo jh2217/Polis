@@ -24,7 +24,9 @@ namespace Polis.Sim.Tests.Hydrology
         }
 
         // Every vertex from which water can reach the edge without going uphill: flood inward from the edge,
-        // stepping only onto neighbours at least as high (8 neighbours, as water flows).
+        // stepping only onto neighbours at least as high (east, north, west and south, as water flows).
+        private static readonly (int dx, int dy)[] WaterNeighbours = { (1, 0), (0, 1), (-1, 0), (0, -1) };
+
         private static bool[] DrainsToEdge(HeightMap map)
         {
             var size = map.VertexSize;
@@ -40,8 +42,7 @@ namespace Polis.Sim.Tests.Hydrology
             while (open.Count > 0)
             {
                 var (x, y) = open.Pop();
-                for (int dy = -1; dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++)
+                foreach (var (dx, dy) in WaterNeighbours)
                 {
                     int nx = x + dx, ny = y + dy;
                     if (!map.InBounds(nx, ny) || drains[map.Index(nx, ny)] || map[nx, ny] < map[x, y]) continue;
@@ -112,9 +113,9 @@ namespace Polis.Sim.Tests.Hydrology
         }
 
         [Test]
-        public void Filled_LetsWaterLeaveThroughADiagonalGap()
+        public void Filled_FillsAPitWhoseOnlyGapIsDiagonal()
         {
-            // A pit whose only outlet is between two high vertices on a diagonal, as water flowing to 8 neighbours sees it.
+            // A channel at 0 running diagonally to the corner: water cannot pass between two high vertices on a diagonal.
             var heights = Uniform(4, 5);
             heights[2, 2] = 0;
             heights[1, 1] = 0;
@@ -122,7 +123,24 @@ namespace Polis.Sim.Tests.Hydrology
 
             var filled = PitFilling.Filled(heights);
 
+            Assert.AreEqual(5, filled[2, 2]);
+            Assert.AreEqual(5, filled[1, 1]);
+        }
+
+        [Test]
+        public void Filled_LetsWaterLeaveThroughAStraightGap()
+        {
+            // The same channel with a straight step at each turn drains to the corner.
+            var heights = Uniform(4, 5);
+            heights[2, 2] = 0;
+            heights[1, 2] = 0;
+            heights[1, 1] = 0;
+            heights[0, 1] = 0;
+
+            var filled = PitFilling.Filled(heights);
+
             Assert.AreEqual(0, filled[2, 2]);
+            Assert.AreEqual(0, filled[1, 2]);
             Assert.AreEqual(0, filled[1, 1]);
         }
 

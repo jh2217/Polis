@@ -33,7 +33,7 @@ The game has two maps. The **world map** is coarse (each cell stands for a large
 |---|---|---|
 | Fractal noise, redistribution curve, flatness field (3.1) | Continents and mountain ranges | Hills and plains |
 | Thermal and hydraulic erosion (3.1, 3.2) | Yes | Yes |
-| Pit filling, D8 flow direction, flow accumulation, river extraction, drainage basins (3.2) | Major rivers | Streams, and rivers entering from the map edge |
+| Pit filling, D4 flow direction, flow accumulation, river extraction, drainage basins (3.2) | Major rivers | Streams, and rivers entering from the map edge |
 | Validity check and reroll (3.2) | Is there a habitable site? | Is there a usable river and enough flat land? |
 | Whittaker biome lookup (3.1) | From the computed climate fields | From the regional climate plus local wetness |
 | Wind-sweep climate with rain shadows (`rainfall-simulation-sweep-design.md`), latitude, sea level and coastlines | Yes | No |
@@ -62,7 +62,7 @@ The goal is varied land (mountains, plains, valleys, deserts, wetlands), not one
 ### 3.2 Static hydrology (also at map creation)
 
 1. **Pit filling.** Noise terrain has many tiny local minima where flow would stop. Fill them (priority-flood or similar) so every cell drains somewhere. Heights are whole 2 m steps, so the terrain has large flats (terraces, and the filled pits themselves) with no downhill direction; resolve flow across flats (priority-flood with flat resolution, or a tiny epsilon gradient toward the flat's outlet) so water still leaves them.
-2. **D8 flow direction.** Each cell points to its steepest-descent neighbor among 8.
+2. **D4 flow direction.** Each cell points to its lowest neighbor among the 4 straight ones (east, north, west, south); on a flat, to a neighbor one step closer to where the flat drops away. Ties between equally good neighbors are broken by a hash of the position, so water favors no direction across the map. Water moves between the same 4 neighbors in every step (pit filling, routing, the surface-water CA), so a river is always connected through tile edges, and a dam or gate on an edge can block it; a diagonal gap between two high cells does not let water through.
 3. **Flow accumulation.** Count how much upstream area drains through each cell (process in topological order, not recursively). High accumulation becomes rivers; width scales with flow.
 4. **Erosion.** Droplet-based hydraulic erosion (droplets pick up sediment when fast and deposit it when slow) carves valleys along the flow paths. Re-run flow routing afterward.
 5. **Drainage basin IDs.** Flood-fill backward from each river mouth so every tile knows which watershed it belongs to.
@@ -73,7 +73,7 @@ The goal is varied land (mountains, plains, valleys, deserts, wetlands), not one
 A cellular-automaton "shallow water" model.
 
 - Each tile stores `terrain_height` (static) and `water_depth` (dynamic). Flow is driven by `surface_height = terrain_height + water_depth`.
-- Per tick: water flows **down first**, then **sideways to equalize** with neighbors. All moves are written to a second buffer and swapped at the end (in-place updates introduce directional bias).
+- Per tick: water flows **down first**, then **sideways to equalize** with its 4 straight neighbors, as in static flow routing (3.2). All moves are written to a second buffer and swapped at the end (in-place updates introduce directional bias).
 - **Stability matters.** Moving the full height difference each tick causes checkerboard oscillation. The fixes are to divide equalization flow by the neighbor count (about 4) and to apply extra damping to very small flows. Treat the CA as a relaxation process that needs damping.
 - **Sources and sinks:** rainfall adds water, evaporation removes it, and the map edge or ocean drains.
 - **Performance:** track an *active set* of tiles (wet, or adjacent to something that changed) instead of iterating the whole map. Tick the water sim at a rate decoupled from rendering.
@@ -160,7 +160,7 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 
 ### Phase 2: Static hydrology
 11. Pit filling.
-12. D8 flow direction.
+12. D4 flow direction.
 13. Flow accumulation.
 14. River extraction.
 15. Thermal erosion.
@@ -272,7 +272,7 @@ Other procedural generation techniques mentioned
 - **Heightmap:** a grid with one elevation value per tile.
 - **fBm (fractal Brownian motion):** summing noise at several frequencies and amplitudes (octaves) to get natural-looking detail.
 - **Whittaker diagram:** an ecology chart classifying biomes by temperature and precipitation; used as a 2D lookup table in worldgen.
-- **D8 flow routing:** each cell drains to its steepest-descent neighbor among 8.
+- **D4 flow routing:** each cell drains to its lowest neighbor among the 4 straight ones (east, north, west, south).
 - **Flow accumulation:** for each cell, the amount of upstream area draining through it.
 - **Hydraulic erosion:** simulated water carving terrain by picking up and depositing sediment.
 - **Thermal erosion:** material sliding off slopes steeper than a stability threshold.
