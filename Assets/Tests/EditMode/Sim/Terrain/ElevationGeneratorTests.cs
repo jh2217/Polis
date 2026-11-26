@@ -20,53 +20,72 @@ namespace Polis.Sim.Tests.Terrain
             var fine = ElevationGenerator.Generate(new MapSize(32, 32), new SimRng(1), s, new GridScale(10f, 2f));
             var coarse = ElevationGenerator.Generate(new MapSize(16, 16), new SimRng(1), s, new GridScale(20f, 2f));
 
-            for (int y = 0; y < coarse.Heights.VertexSize.Y; y++)
-            for (int x = 0; x < coarse.Heights.VertexSize.X; x++)
-                Assert.AreEqual(fine.Heights[2 * x, 2 * y], coarse.Heights[x, y], $"height at ({x}, {y})");
+            for (int y = 0; y < coarse.Elevation.VertexSize.Y; y++)
+            for (int x = 0; x < coarse.Elevation.VertexSize.X; x++)
+                Assert.AreEqual(fine.Elevation[2 * x, 2 * y], coarse.Elevation[x, y], 1e-3f, $"elevation at ({x}, {y})");
         }
 
         [Test]
         public void Generate_SameSeed_Identical_DifferentSeed_Differs()
         {
             var s = ElevationSettings.Default;
-            var a = Generate(new MapSize(32, 32), new SimRng(1), s).Heights;
-            var b = Generate(new MapSize(32, 32), new SimRng(1), s).Heights;
-            var c = Generate(new MapSize(32, 32), new SimRng(2), s).Heights;
+            var a = Generate(new MapSize(32, 32), new SimRng(1), s).Elevation;
+            var b = Generate(new MapSize(32, 32), new SimRng(1), s).Elevation;
+            var c = Generate(new MapSize(32, 32), new SimRng(2), s).Elevation;
             CollectionAssert.AreEqual(a.Data, b.Data);
             CollectionAssert.AreNotEqual(a.Data, c.Data);
         }
 
         [Test]
-        public void Generate_HeightsAreWholeStepsWithinZeroAndMaxElevation_AndVary()
+        public void Generate_ElevationIsWithinZeroAndMaxElevation_AndVaries()
         {
             var s = ElevationSettings.Default;
-            var m = Generate(new MapSize(64, 64), new SimRng(5), s).Heights;
-            int min = int.MaxValue, max = int.MinValue;
-            foreach (int v in m.Data)
+            var m = Generate(new MapSize(64, 64), new SimRng(5), s).Elevation;
+            float min = float.MaxValue, max = float.MinValue;
+            foreach (float v in m.Data)
             {
-                Assert.GreaterOrEqual(v, 0);
-                Assert.LessOrEqual(v, CityScale.Grid.HeightStepsIn(s.MaxElevation));
+                Assert.GreaterOrEqual(v, 0f);
+                Assert.LessOrEqual(v, s.MaxElevation);
                 if (v < min) min = v;
                 if (v > max) max = v;
             }
-            Assert.Greater(max - min, 2);
+            Assert.Greater(max - min, 3f * CityScale.MetersPerHeightUnit);
+        }
+
+        [Test]
+        public void Generate_ElevationIsNotRoundedToHeightSteps()
+        {
+            var m = Generate(new MapSize(32, 32), new SimRng(5), ElevationSettings.Default).Elevation;
+
+            bool between = false;
+            foreach (float v in m.Data)
+            {
+                float steps = v / CityScale.MetersPerHeightUnit;
+                if (System.Math.Abs(steps - System.Math.Round(steps)) > 0.1f) between = true;
+            }
+            Assert.IsTrue(between);
         }
 
         [Test]
         public void Generate_CreatesAHeightForEveryVertex()
         {
-            var m = Generate(new MapSize(10, 6), new SimRng(1), ElevationSettings.Default).Heights;
+            var m = Generate(new MapSize(10, 6), new SimRng(1), ElevationSettings.Default).Elevation;
             Assert.AreEqual(11 * 7, m.Data.Length);
         }
 
         [Test]
-        public void Generate_MaxElevationBelowOneStep_StillGivesOneStep()
+        public void Generate_MaxElevationBelowOneStep_StillRisesUpToOneStep()
         {
             var s = ElevationSettings.Default;
             s.MaxElevation = 0f;
-            var m = Generate(new MapSize(16, 16), new SimRng(2), s).Heights;
-            foreach (int v in m.Data)
-                Assert.IsTrue(v == 0 || v == 1, $"unexpected value {v}");
+            var m = Generate(new MapSize(16, 16), new SimRng(2), s).Elevation;
+            float max = 0f;
+            foreach (float v in m.Data)
+            {
+                Assert.That(v, Is.InRange(0f, CityScale.MetersPerHeightUnit));
+                max = System.Math.Max(max, v);
+            }
+            Assert.Greater(max, 0f);
         }
 
         [Test]
@@ -75,8 +94,8 @@ namespace Polis.Sim.Tests.Terrain
             var s = ElevationSettings.Default;
             s.UseSeed = true;
             s.Seed = 123UL;
-            var a = Generate(new MapSize(32, 32), new SimRng(1), s).Heights;
-            var b = Generate(new MapSize(32, 32), new SimRng(999), s).Heights;
+            var a = Generate(new MapSize(32, 32), new SimRng(1), s).Elevation;
+            var b = Generate(new MapSize(32, 32), new SimRng(999), s).Elevation;
             CollectionAssert.AreEqual(a.Data, b.Data);
         }
 
@@ -89,8 +108,8 @@ namespace Polis.Sim.Tests.Terrain
             s1.Seed = 1UL;
             s2.UseSeed = true;
             s2.Seed = 2UL;
-            var a = Generate(new MapSize(32, 32), new SimRng(5), s1).Heights;
-            var b = Generate(new MapSize(32, 32), new SimRng(5), s2).Heights;
+            var a = Generate(new MapSize(32, 32), new SimRng(5), s1).Elevation;
+            var b = Generate(new MapSize(32, 32), new SimRng(5), s2).Elevation;
             CollectionAssert.AreNotEqual(a.Data, b.Data);
         }
 
@@ -121,8 +140,8 @@ namespace Polis.Sim.Tests.Terrain
         public void Generate_UseSeedOff_FallsBackToRng()
         {
             var s = ElevationSettings.Default; // UseSeed == false
-            var a = Generate(new MapSize(32, 32), new SimRng(3), s).Heights;
-            var b = Generate(new MapSize(32, 32), new SimRng(4), s).Heights;
+            var a = Generate(new MapSize(32, 32), new SimRng(3), s).Elevation;
+            var b = Generate(new MapSize(32, 32), new SimRng(4), s).Elevation;
             CollectionAssert.AreNotEqual(a.Data, b.Data);
         }
 
@@ -136,8 +155,8 @@ namespace Polis.Sim.Tests.Terrain
             var flat = rough;
             flat.FlatnessStrength = 1f;
 
-            float roughTotal = Roughness(Generate(new MapSize(64, 64), new SimRng(1), rough).Heights);
-            float flatTotal = Roughness(Generate(new MapSize(64, 64), new SimRng(1), flat).Heights);
+            float roughTotal = Roughness(Generate(new MapSize(64, 64), new SimRng(1), rough).Elevation);
+            float flatTotal = Roughness(Generate(new MapSize(64, 64), new SimRng(1), flat).Elevation);
 
             Assert.Less(flatTotal, roughTotal);
         }
@@ -188,8 +207,8 @@ namespace Polis.Sim.Tests.Terrain
             b.PlainSize = 90f;
             b.FlatnessFromOctave = 0;
 
-            var mapA = Generate(new MapSize(32, 32), new SimRng(1), a).Heights;
-            var mapB = Generate(new MapSize(32, 32), new SimRng(1), b).Heights;
+            var mapA = Generate(new MapSize(32, 32), new SimRng(1), a).Elevation;
+            var mapB = Generate(new MapSize(32, 32), new SimRng(1), b).Elevation;
 
             CollectionAssert.AreEqual(mapA.Data, mapB.Data);
         }
@@ -204,10 +223,10 @@ namespace Polis.Sim.Tests.Terrain
             var small = Generate(new MapSize(32, 32), new SimRng(1), s);
             var large = Generate(new MapSize(64, 64), new SimRng(1), s);
 
-            for (int y = 0; y < small.Heights.VertexSize.Y; y++)
-            for (int x = 0; x < small.Heights.VertexSize.X; x++)
+            for (int y = 0; y < small.Elevation.VertexSize.Y; y++)
+            for (int x = 0; x < small.Elevation.VertexSize.X; x++)
             {
-                Assert.AreEqual(small.Heights[x, y], large.Heights[x, y], $"height at ({x}, {y})");
+                Assert.AreEqual(small.Elevation[x, y], large.Elevation[x, y], $"elevation at ({x}, {y})");
                 Assert.AreEqual(small.Flatness[x, y], large.Flatness[x, y], $"flatness at ({x}, {y})");
             }
         }
@@ -219,8 +238,8 @@ namespace Polis.Sim.Tests.Terrain
             var s2 = ElevationSettings.Default;
             s1.Seed = 1UL;
             s2.Seed = 2UL;
-            var a = Generate(new MapSize(32, 32), new SimRng(5), s1).Heights;
-            var b = Generate(new MapSize(32, 32), new SimRng(5), s2).Heights;
+            var a = Generate(new MapSize(32, 32), new SimRng(5), s1).Elevation;
+            var b = Generate(new MapSize(32, 32), new SimRng(5), s2).Elevation;
             CollectionAssert.AreEqual(a.Data, b.Data);
         }
 
@@ -231,14 +250,14 @@ namespace Polis.Sim.Tests.Terrain
             wild.FlatnessStrength = 2f;
             wild.MaxElevation = 0f;
 
-            var a = Generate(new MapSize(16, 16), new SimRng(5), wild).Heights;
-            var b = Generate(new MapSize(16, 16), new SimRng(5), wild.Validated()).Heights;
+            var a = Generate(new MapSize(16, 16), new SimRng(5), wild).Elevation;
+            var b = Generate(new MapSize(16, 16), new SimRng(5), wild.Validated()).Elevation;
 
             CollectionAssert.AreEqual(a.Data, b.Data);
         }
 
-        // Sum of height differences between horizontally and vertically adjacent vertices.
-        private static float Roughness(HeightMap map)
+        // Sum of elevation differences between horizontally and vertically adjacent vertices.
+        private static float Roughness(FloatMap map)
         {
             float total = 0f;
             for (int y = 0; y < map.VertexSize.Y; y++)

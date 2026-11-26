@@ -23,7 +23,7 @@ namespace Polis.Sim.Terrain
         public float Persistence;
         /// <summary>Power-curve exponent; above 1 pushes most land low (plains) and keeps peaks rare.</summary>
         public float Redistribution;
-        /// <summary>The highest ground above the lowest, in metres; heights are whole height steps from 0 up to this, and at least one step.</summary>
+        /// <summary>The highest ground above the lowest, in metres; at least one height step.</summary>
         public float MaxElevation;
         /// <summary>The typical width of plains, and of the rough land between them, in metres.</summary>
         public float PlainSize;
