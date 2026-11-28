@@ -30,19 +30,6 @@ namespace Polis.Sim.Tests.Grids
             Assert.AreEqual(All.Length, steps.Count);
         }
 
-        [TestCase(CompassDirection.East, true)]
-        [TestCase(CompassDirection.NorthEast, false)]
-        [TestCase(CompassDirection.North, true)]
-        [TestCase(CompassDirection.NorthWest, false)]
-        [TestCase(CompassDirection.West, true)]
-        [TestCase(CompassDirection.SouthWest, false)]
-        [TestCase(CompassDirection.South, true)]
-        [TestCase(CompassDirection.SouthEast, false)]
-        public void IsCardinal_IsTrueOnlyForTheFourMainDirections(CompassDirection direction, bool cardinal)
-        {
-            Assert.AreEqual(cardinal, direction.IsCardinal());
-        }
-
         [Test]
         public void Opposite_ReversesTheStep()
         {

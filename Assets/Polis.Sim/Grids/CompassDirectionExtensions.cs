@@ -31,13 +31,6 @@ namespace Polis.Sim.Grids
             }
         }
 
-        /// <summary>True for east, north, west and south: the directions whose step moves along only one axis.</summary>
-        public static bool IsCardinal(this CompassDirection direction)
-        {
-            var (dx, dy) = direction.Step();
-            return dx == 0 || dy == 0;
-        }
-
         /// <summary>The distance one step toward the direction covers, in tiles: diagonal steps are longer.</summary>
         public static float StepLength(this CompassDirection direction)
         {
