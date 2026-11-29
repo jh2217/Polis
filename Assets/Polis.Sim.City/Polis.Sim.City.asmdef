@@ -1,0 +1,16 @@
+{
+    "name": "Polis.Sim.City",
+    "rootNamespace": "Polis.Sim.City",
+    "references": [
+        "Polis.Sim"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

@@ -3,6 +3,7 @@
     "rootNamespace": "Polis.Unity.Tests",
     "references": [
         "Polis.Sim",
+        "Polis.Sim.City",
         "Polis.Unity",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

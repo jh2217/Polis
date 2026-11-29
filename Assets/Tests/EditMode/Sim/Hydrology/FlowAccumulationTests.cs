@@ -15,19 +15,23 @@ namespace Polis.Sim.Tests.Hydrology
             return FlowDirectionGenerator.Generate(PitFilling.Filled(map));
         }
 
-        private static FloatMap Uniform(MapSize size, float value)
-        {
-            var map = new FloatMap(size);
-            for (int i = 0; i < map.Data.Length; i++) map.Data[i] = value;
-            return map;
-        }
-
         // A different value at every vertex, so a total that counted a vertex twice or missed one cannot come out right.
         private static FloatMap Distinct(MapSize size)
         {
             var map = new FloatMap(size);
             for (int i = 0; i < map.Data.Length; i++) map.Data[i] = 1f + (i % 7) * 0.25f;
             return map;
+        }
+
+        // Every vertex flows west, and along the west edge south, so all the water gathers at (0, 0) and leaves there.
+        private static FlowDirections DrainingToTheCorner(MapSize size)
+        {
+            var flow = new FlowDirections(size);
+            for (int y = 0; y <= size.Y; y++)
+            for (int x = 0; x <= size.X; x++)
+                if (x > 0) flow[x, y] = CardinalDirection.West;
+                else if (y > 0) flow[x, y] = CardinalDirection.South;
+            return flow;
         }
 
         // Discharge where water leaves the map, which all the water on the map must reach.
@@ -45,9 +49,9 @@ namespace Polis.Sim.Tests.Hydrology
         {
             // One row of 5 vertices, all flowing west; water leaves at the west end.
             var flow = new FlowDirections(new MapSize(4, 0));
-            for (int x = 1; x <= 4; x++) flow[x, 0] = CompassDirection.West;
+            for (int x = 1; x <= 4; x++) flow[x, 0] = CardinalDirection.West;
 
-            var total = FlowAccumulation.Accumulated(flow, Uniform(flow.Size, 1f));
+            var total = FlowAccumulation.Accumulated(flow, GridFixtures.Level(flow.Size, 1f));
 
             for (int x = 0; x <= 4; x++) Assert.AreEqual(5 - x, total[x, 0], $"at {x}");
         }
@@ -58,13 +62,13 @@ namespace Polis.Sim.Tests.Hydrology
             // 3 x 3 vertices: streams from the east, north (fed by the north-east corner) and south join at the centre,
             // which flows west off the map. The other corners drain off the map on their own.
             var flow = new FlowDirections(new MapSize(2, 2));
-            flow[2, 1] = CompassDirection.West;
-            flow[2, 2] = CompassDirection.West;
-            flow[1, 2] = CompassDirection.South;
-            flow[1, 0] = CompassDirection.North;
-            flow[1, 1] = CompassDirection.West;
+            flow[2, 1] = CardinalDirection.West;
+            flow[2, 2] = CardinalDirection.West;
+            flow[1, 2] = CardinalDirection.South;
+            flow[1, 0] = CardinalDirection.North;
+            flow[1, 1] = CardinalDirection.West;
 
-            var total = FlowAccumulation.Accumulated(flow, Uniform(flow.Size, 1f));
+            var total = FlowAccumulation.Accumulated(flow, GridFixtures.Level(flow.Size, 1f));
 
             Assert.AreEqual(2, total[1, 2]);
             Assert.AreEqual(5, total[1, 1]);
@@ -111,7 +115,7 @@ namespace Polis.Sim.Tests.Hydrology
         {
             var flow = RoughFlow(32, 7);
 
-            var total = FlowAccumulation.Accumulated(flow, Uniform(flow.Size, 1f));
+            var total = FlowAccumulation.Accumulated(flow, GridFixtures.Level(flow.Size, 1f));
 
             for (int y = 0; y < flow.VertexSize.Y; y++)
             for (int x = 0; x < flow.VertexSize.X; x++)
@@ -133,38 +137,33 @@ namespace Polis.Sim.Tests.Hydrology
         }
 
         [Test]
-        public void Discharge_OfOneSquareKilometreAtOneMetreOfRunoffAYear()
+        public void LocalDischarge_OfOneSquareKilometreAtOneMetreOfRunoffAYear()
         {
             // A single vertex standing for 1 km x 1 km of land: 1000 mm a year over 1 km^2 is 10^6 m^3 a year,
             // which is 0.0317 m^3/s.
-            var flow = new FlowDirections(new MapSize(0, 0));
-
-            var discharge = FlowAccumulation.Discharge(flow, Uniform(flow.Size, 1000f), new GridScale(1000f, 1f));
+            var discharge = FlowAccumulation.LocalDischarge(GridFixtures.Level(new MapSize(0, 0), 1000f), new GridScale(1000f, 1f));
 
             Assert.AreEqual(1e6f / (365.25f * 24f * 3600f), discharge[0, 0], 1e-5f);
         }
 
         [Test]
-        public void Discharge_IsTheSameLandAtAnyCellSize()
+        public void LocalDischarge_GathersTheSameWaterFromTheSameLandAtAnyCellSize()
         {
-            // The same 100 m of channel, as 2 cells of 50 m and as 10 cells of 10 m, gathers the same water.
-            var coarse = new FlowDirections(new MapSize(1, 0));
-            coarse[1, 0] = CompassDirection.West;
-            var fine = new FlowDirections(new MapSize(9, 0));
-            for (int x = 1; x <= 9; x++) fine[x, 0] = CompassDirection.West;
+            // The same 100 m x 100 m of land, as 2 x 2 vertices 50 m apart and as 10 x 10 vertices 10 m apart, all
+            // draining to the south-west corner, gathers the same water there.
+            var coarse = DrainingToTheCorner(new MapSize(1, 1));
+            var fine = DrainingToTheCorner(new MapSize(9, 9));
 
-            var coarseDischarge = FlowAccumulation.Discharge(coarse, Uniform(coarse.Size, 500f), new GridScale(50f, 1f));
-            var fineDischarge = FlowAccumulation.Discharge(fine, Uniform(fine.Size, 500f), new GridScale(10f, 1f));
+            var coarseDischarge = FlowAccumulation.Accumulated(coarse, FlowAccumulation.LocalDischarge(GridFixtures.Level(coarse.Size, 500f), new GridScale(50f, 1f)));
+            var fineDischarge = FlowAccumulation.Accumulated(fine, FlowAccumulation.LocalDischarge(GridFixtures.Level(fine.Size, 500f), new GridScale(10f, 1f)));
 
             Assert.AreEqual(coarseDischarge[0, 0], fineDischarge[0, 0], coarseDischarge[0, 0] * 1e-5f);
         }
 
         [Test]
-        public void Discharge_IsZeroWithoutRunoff()
+        public void LocalDischarge_IsZeroWithoutRunoff()
         {
-            var flow = RoughFlow(16, 9);
-
-            var discharge = FlowAccumulation.Discharge(flow, Uniform(flow.Size, 0f), new GridScale(10f, 2f));
+            var discharge = FlowAccumulation.LocalDischarge(GridFixtures.Level(new MapSize(16, 16), 0f), new GridScale(10f, 2f));
 
             foreach (float q in discharge.Data) Assert.AreEqual(0f, q);
         }

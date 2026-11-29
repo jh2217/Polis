@@ -334,19 +334,24 @@ MonoBehaviour:
     Elevation:
       UseSeed: 1
       Seed: 1
-      Scale: 6
+      HillSpacing: 200
       Octaves: 5
       Lacunarity: 2
       Persistence: 0.5
       Redistribution: 1.8
-      MaxHeight: 32
-      FlatnessScale: 2
+      Relief: 160
+      PlainSize: 600
       FlatnessStrength: 0.9
       FlatnessFromOctave: 2
+    SiteElevation: 0
     Climate:
       SeaLevelTemperature: 15
       AnnualPrecipitation: 800
       AirHumidity: 0.7
+    MajorRiver:
+      Inflow: 20
+      EntrySide: 0
+      ExitSide: 1
 --- !u!114 &384019422
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -390,6 +395,21 @@ MonoBehaviour:
     Mid: {r: 0.4, g: 0.7, b: 0.35, a: 1}
     High: {r: 0.1, g: 0.35, b: 0.75, a: 1}
   precipitationRange: {x: 0, y: 3000}
+  depressionColors:
+    Low: {r: 0.85, g: 0.85, b: 0.8, a: 1}
+    Mid: {r: 0.4, g: 0.7, b: 0.9, a: 1}
+    High: {r: 0.05, g: 0.2, b: 0.6, a: 1}
+  depressionRange: {x: 0, y: 10}
+  dischargeColors:
+    Low: {r: 0.85, g: 0.82, b: 0.72, a: 1}
+    Mid: {r: 0.35, g: 0.65, b: 0.85, a: 1}
+    High: {r: 0.05, g: 0.15, b: 0.55, a: 1}
+  dischargeRange: {x: 0.000001, y: 1}
+  streamColors:
+    Low: {r: 0.85, g: 0.82, b: 0.72, a: 1}
+    Mid: {r: 0.3, g: 0.6, b: 0.9, a: 1}
+    High: {r: 0.05, g: 0.15, b: 0.55, a: 1}
+  streamWidthRange: {x: 0, y: 2}
   surfaceHumidityColors:
     Low: {r: 0.9, g: 0.75, b: 0.45, a: 1}
     Mid: {r: 0.55, g: 0.8, b: 0.7, a: 1}

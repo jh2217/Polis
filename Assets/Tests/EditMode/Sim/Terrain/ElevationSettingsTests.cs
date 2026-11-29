@@ -11,7 +11,7 @@ namespace Polis.Sim.Tests.Terrain
             var s = ElevationSettings.Default;
             s.HillSpacing = -1f;
             s.Octaves = 0;
-            s.MaxElevation = 0f;
+            s.Relief = -1f;
             s.PlainSize = -1f;
             s.FlatnessStrength = 2f;
             s.FlatnessFromOctave = -1;
@@ -20,7 +20,7 @@ namespace Polis.Sim.Tests.Terrain
 
             Assert.AreEqual(ElevationSettings.MinFeatureSize, v.HillSpacing);
             Assert.AreEqual(1, v.Octaves);
-            Assert.AreEqual(0f, v.MaxElevation);
+            Assert.AreEqual(0f, v.Relief);
             Assert.AreEqual(ElevationSettings.MinFeatureSize, v.PlainSize);
             Assert.AreEqual(1f, v.FlatnessStrength);
             Assert.AreEqual(0, v.FlatnessFromOctave);
@@ -35,7 +35,7 @@ namespace Polis.Sim.Tests.Terrain
 
             Assert.AreEqual(d.HillSpacing, v.HillSpacing);
             Assert.AreEqual(d.Octaves, v.Octaves);
-            Assert.AreEqual(d.MaxElevation, v.MaxElevation);
+            Assert.AreEqual(d.Relief, v.Relief);
             Assert.AreEqual(d.PlainSize, v.PlainSize);
             Assert.AreEqual(d.FlatnessStrength, v.FlatnessStrength);
             Assert.AreEqual(d.FlatnessFromOctave, v.FlatnessFromOctave);

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Polis.Sim.Grids;
 
 namespace Polis.Sim.Hydrology
@@ -12,34 +11,52 @@ namespace Polis.Sim.Hydrology
     /// lower neighbour; an edge vertex on a slope down into the map sends its water inward. Where several directions are
     /// equally good, the choice varies from vertex to vertex, so that water favours no direction across the map.
     ///
-    /// Takes heights with every depression filled (see PitFilling), so that every flat has a way out. Works on vertices
-    /// and height steps, at any scale.
+    /// A major river's water follows the river's own course from vertex to vertex, whatever the ground beside it, and
+    /// level ground beside the river, such as its flat channel, drains into it.
+    ///
+    /// Takes heights with every depression filled (see PitFilling, given the river's vertices as outlets), so that
+    /// every flat has a way out. Works on vertices and height steps, at any scale.
     /// </summary>
     internal static class FlowDirectionGenerator
     {
-        private static readonly CompassDirection[] Directions =
-            ((CompassDirection[])Enum.GetValues(typeof(CompassDirection))).Where(d => d.IsCardinal()).ToArray();
+        // Fixed, so a vertex breaks its ties the same way on every map: which vertices have ties depends on the ground.
+        private const ulong TieBreakSeed = 0x8DA6B343D8163841UL;
+        private static readonly Noise TieBreak = new Noise(TieBreakSeed);
 
-        /// <exception cref="ArgumentException">A depression in filledHeights has not been filled.</exception>
-        public static FlowDirections Generate(HeightMap filledHeights)
+        /// <param name="river">
+        /// A major river's vertices from entry to exit, each a straight step from the last; water at each flows to the
+        /// next, and leaves the map at the last. None if null.
+        /// </param>
+        /// <exception cref="ArgumentException">A depression in filledHeights has not been filled, or the river takes a step that is not to a neighbour.</exception>
+        public static FlowDirections Generate(HeightMap filledHeights, IReadOnlyList<(int x, int y)> river = null)
         {
             var heights = filledHeights;
             var size = heights.VertexSize;
             var flow = new FlowDirections(heights.Size);
-            var ties = new List<CompassDirection>(Directions.Length);
+            var ties = new List<CardinalDirection>(CardinalDirections.All.Length);
 
             // Steps from each vertex across its flat to a vertex where water can move on: one with a lower neighbour,
-            // or on the edge, where it can leave the map. -1 until reached.
+            // on the river, or on the edge, where it can leave the map. -1 until reached.
             var stepsOffFlat = new int[heights.Data.Length];
             for (int i = 0; i < stepsOffFlat.Length; i++) stepsOffFlat[i] = -1;
             var reached = new Queue<(int x, int y)>();
 
+            if (river != null)
+                for (int k = 0; k < river.Count; k++)
+                {
+                    var (x, y) = river[k];
+                    flow[x, y] = k + 1 < river.Count ? DirectionOfStep(river[k], river[k + 1]) : (CardinalDirection?)null;
+                    stepsOffFlat[heights.Index(x, y)] = 0;
+                    reached.Enqueue((x, y));
+                }
+
             for (int y = 0; y < size.Y; y++)
             for (int x = 0; x < size.X; x++)
             {
+                if (stepsOffFlat[heights.Index(x, y)] == 0) continue;
                 ties.Clear();
                 int steepestDrop = 0;
-                foreach (var direction in Directions)
+                foreach (var direction in CardinalDirections.All)
                 {
                     var (dx, dy) = direction.Step();
                     if (!heights.InBounds(x + dx, y + dy)) continue;
@@ -50,7 +67,7 @@ namespace Polis.Sim.Hydrology
                     ties.Add(direction);
                 }
                 if (ties.Count > 0) flow[x, y] = Pick(ties, x, y);
-                else if (!(x == 0 || y == 0 || x == size.X - 1 || y == size.Y - 1)) continue;
+                else if (!size.OnEdge(x, y)) continue;
                 stepsOffFlat[heights.Index(x, y)] = 0;
                 reached.Enqueue((x, y));
             }
@@ -60,7 +77,7 @@ namespace Polis.Sim.Hydrology
             {
                 var (x, y) = reached.Dequeue();
                 int steps = stepsOffFlat[heights.Index(x, y)];
-                foreach (var direction in Directions)
+                foreach (var direction in CardinalDirections.All)
                 {
                     var (dx, dy) = direction.Step();
                     int nx = x + dx;
@@ -82,7 +99,7 @@ namespace Polis.Sim.Hydrology
                         nameof(filledHeights));
                 if (steps == 0) continue;
                 ties.Clear();
-                foreach (var direction in Directions)
+                foreach (var direction in CardinalDirections.All)
                 {
                     var (dx, dy) = direction.Step();
                     int nx = x + dx;
@@ -95,18 +112,24 @@ namespace Polis.Sim.Hydrology
             return flow;
         }
 
-        // One of several equally good directions, chosen by a hash of the vertex's position: taking always the first
-        // would send water east wherever it could go east or north, and rivers would lean that way across the map.
-        private static CompassDirection Pick(List<CompassDirection> ties, int x, int y)
+        private static CardinalDirection DirectionOfStep((int x, int y) from, (int x, int y) to)
+        {
+            try
+            {
+                return CardinalDirections.OfStep(to.x - from.x, to.y - from.y);
+            }
+            catch (ArgumentException e)
+            {
+                throw new ArgumentException($"The river steps from {from} to {to}, which is not a neighbour.", "river", e);
+            }
+        }
+
+        // One of several equally good directions, chosen by noise at the vertex: taking always the first would send water
+        // the same way wherever it had a choice, and rivers would lean that way across the map.
+        private static CardinalDirection Pick(List<CardinalDirection> ties, int x, int y)
         {
             if (ties.Count == 1) return ties[0];
-            uint hash = unchecked((uint)x * 0x8DA6B343u ^ (uint)y * 0xD8163841u);
-            hash ^= hash >> 16;
-            hash = unchecked(hash * 0x7FEB352Du);
-            hash ^= hash >> 15;
-            hash = unchecked(hash * 0x846CA68Bu);
-            hash ^= hash >> 16;
-            return ties[(int)(hash % (uint)ties.Count)];
+            return ties[Math.Min((int)(TieBreak.AtPoint(x, y) * ties.Count), ties.Count - 1)];
         }
     }
 }

@@ -1,22 +1,21 @@
 using NUnit.Framework;
 using Polis.Sim.Grids;
-using Polis.Sim.Terrain;
 
-namespace Polis.Sim.Tests.Terrain
+namespace Polis.Sim.City.Tests
 {
     public class TileShapeTests
     {
         [Test]
         public void MaxSlope_IsTheMostHeightStepsThatFitInTheCliffRise()
         {
-            Assert.LessOrEqual(TileShape.MaxSlope * CityScale.MetersPerHeightUnit, TileShape.CliffRiseMeters);
-            Assert.Greater((TileShape.MaxSlope + 1) * CityScale.MetersPerHeightUnit, TileShape.CliffRiseMeters);
+            Assert.LessOrEqual(TileShape.MaxSlope * CityScale.MetersPerHeightStep, TileShape.CliffRiseMeters);
+            Assert.Greater((TileShape.MaxSlope + 1) * CityScale.MetersPerHeightStep, TileShape.CliffRiseMeters);
         }
 
         [Test]
-        public void HeightUnitInTileWidths_KeepsTrueProportions()
+        public void HeightStepInTileWidths_KeepsTrueProportions()
         {
-            Assert.AreEqual(CityScale.MetersPerHeightUnit, TileShape.HeightUnitInTileWidths * CityScale.MetersPerTile, 1e-5f);
+            Assert.AreEqual(CityScale.MetersPerHeightStep, TileShape.HeightStepInTileWidths * CityScale.MetersPerTile, 1e-5f);
         }
 
         [Test]
@@ -74,6 +73,22 @@ namespace Polis.Sim.Tests.Terrain
             map[1, 1] = TileShape.MaxSlope * 2; // every edge drops by MaxSlope, but corner to corner by twice that
 
             Assert.IsTrue(TileShape.Of(map, 0, 0).IsCliff);
+        }
+
+        [Test]
+        public void AllOf_HasTheShapeOfEveryTile_AtItsIndex()
+        {
+            // Heights up to three slopes apart, so some tiles are cliffs.
+            var map = new HeightMap(4, 3);
+            var rng = new SimRng(2);
+            for (int i = 0; i < map.Data.Length; i++) map.Data[i] = rng.NextInt(3 * TileShape.MaxSlope);
+
+            var shapes = TileShape.AllOf(map);
+
+            Assert.AreEqual(map.Size.Count, shapes.Length);
+            for (int ty = 0; ty < map.Size.Y; ty++)
+            for (int tx = 0; tx < map.Size.X; tx++)
+                Assert.AreEqual(TileShape.Of(map, tx, ty), shapes[map.Size.Index(tx, ty)], $"tile ({tx}, {ty})");
         }
     }
 }

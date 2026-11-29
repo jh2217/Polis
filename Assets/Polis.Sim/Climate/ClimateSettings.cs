@@ -17,6 +17,7 @@ namespace Polis.Sim.Climate
         /// <summary>The relative humidity of the region's air at sea-level temperature; colder ground reads more humid.</summary>
         public float AirHumidity;
 
+        /// <summary>A mild, moderately wet region: 15 °C at sea level, 800 mm of rain a year, air at 70% humidity.</summary>
         public static ClimateSettings Default => new ClimateSettings
         {
             SeaLevelTemperature = 15f,

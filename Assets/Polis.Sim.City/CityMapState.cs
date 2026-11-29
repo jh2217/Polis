@@ -1,16 +1,17 @@
 using System;
 using Polis.Sim.Grids;
 
-namespace Polis.Sim
+namespace Polis.Sim.City
 {
-    /// <summary>The generated state of a map. Components that react to a new map read from this.</summary>
-    public sealed class MapState
+    /// <summary>The generated state of a city map. Components that react to a new map read from this.</summary>
+    public sealed class CityMapState
     {
+        /// <summary>Height at every vertex, in height steps above the map's lowest possible ground.</summary>
         public HeightMap Heights { get; }
 
         /// <summary>
-        /// Heights with every depression filled to the level at which it overflows, so water can reach the map's edge
-        /// from every vertex without going uphill. Where it is above Heights, a lake could stand.
+        /// Heights with every depression filled to the level at which it overflows, so water can reach the map's edge,
+        /// or the major river, from every vertex without going uphill. Where it is above Heights, a lake could stand.
         /// </summary>
         public HeightMap FilledHeights { get; }
 
@@ -21,7 +22,7 @@ namespace Polis.Sim
         public FloatMap Discharge { get; }
 
         /// <summary>The width in metres of the stream or river at every vertex, or 0 where none runs.</summary>
-        public FloatMap RiverWidth { get; }
+        public FloatMap StreamWidth { get; }
 
         /// <summary>Flatness in [0, 1] at every vertex; the generator lets less fine detail through where it is high.</summary>
         public FloatMap Flatness { get; }
@@ -49,15 +50,15 @@ namespace Polis.Sim
         /// <summary>Map size in tiles.</summary>
         public MapSize Size => Heights.Size;
 
-        /// <summary>Highest vertex height in the map, in height steps (see CityScale.MetersPerHeightUnit).</summary>
+        /// <summary>Highest vertex height in the map, in height steps (see CityScale.MetersPerHeightStep) above its lowest possible ground.</summary>
         public int MaxHeight { get; }
 
-        public MapState(HeightMap heights, HeightMap filledHeights, FloatMap discharge, FloatMap riverWidth, FloatMap flatness, FloatMap temperature, FloatMap temperatureIndex, FloatMap precipitation, FloatMap precipitationIndex, FloatMap surfaceHumidity)
+        public CityMapState(HeightMap heights, HeightMap filledHeights, FloatMap discharge, FloatMap streamWidth, FloatMap flatness, FloatMap temperature, FloatMap temperatureIndex, FloatMap precipitation, FloatMap precipitationIndex, FloatMap surfaceHumidity)
         {
             Heights = heights ?? throw new ArgumentNullException(nameof(heights));
             FilledHeights = filledHeights ?? throw new ArgumentNullException(nameof(filledHeights));
             Discharge = discharge ?? throw new ArgumentNullException(nameof(discharge));
-            RiverWidth = riverWidth ?? throw new ArgumentNullException(nameof(riverWidth));
+            StreamWidth = streamWidth ?? throw new ArgumentNullException(nameof(streamWidth));
             Flatness = flatness ?? throw new ArgumentNullException(nameof(flatness));
             Temperature = temperature ?? throw new ArgumentNullException(nameof(temperature));
             TemperatureIndex = temperatureIndex ?? throw new ArgumentNullException(nameof(temperatureIndex));

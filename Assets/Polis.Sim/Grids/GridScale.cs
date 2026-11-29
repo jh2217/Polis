@@ -3,19 +3,19 @@ using System;
 namespace Polis.Sim.Grids
 {
     /// <summary>
-    /// The real size of a map's cells and height steps. Algorithms shared by the world map and the city map take one,
-    /// so they work at either scale; the city map's is CityScale.Grid.
+    /// The real size of a map's tiles and height steps. Algorithms shared by the world map and the city map take one,
+    /// so they work at either scale.
     /// </summary>
     internal readonly struct GridScale
     {
-        /// <summary>The width of one cell in metres; vertices are one cell apart.</summary>
-        public readonly float MetersPerCell;
+        /// <summary>The width of one tile in metres; vertices are one tile apart.</summary>
+        public readonly float MetersPerTile;
         /// <summary>The height of one height step in metres.</summary>
         public readonly float MetersPerHeightStep;
 
-        public GridScale(float metersPerCell, float metersPerHeightStep)
+        public GridScale(float metersPerTile, float metersPerHeightStep)
         {
-            MetersPerCell = metersPerCell;
+            MetersPerTile = metersPerTile;
             MetersPerHeightStep = metersPerHeightStep;
         }
 

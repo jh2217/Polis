@@ -1,7 +1,7 @@
 using NUnit.Framework;
 using Polis.Sim;
+using Polis.Sim.City;
 using Polis.Sim.Grids;
-using Polis.Sim.Terrain;
 using Polis.Unity;
 using Polis.Unity.Rendering;
 using UnityEngine;
@@ -49,7 +49,7 @@ namespace Polis.Unity.Tests.Rendering
         }
 
         [Test]
-        public void Build_HeightUnits_AreScaledToTileWidths()
+        public void Build_HeightSteps_AreScaledToTileWidths()
         {
             var map = new HeightMap(1, 1);
             map[1, 1] = TileShape.MaxSlope; // within the slope limit, so no clamping
@@ -57,7 +57,7 @@ namespace Polis.Unity.Tests.Rendering
             var mesh = TerrainMeshBuilder.Build(map);
             try
             {
-                Assert.AreEqual(TileShape.MaxSlope * TileShape.HeightUnitInTileWidths, mesh.bounds.max.y, 1e-4f);
+                Assert.AreEqual(TileShape.MaxSlope * TileShape.HeightStepInTileWidths, mesh.bounds.max.y, 1e-4f);
                 Assert.AreEqual(1f, mesh.bounds.max.x, 1e-4f);
             }
             finally
@@ -97,7 +97,7 @@ namespace Polis.Unity.Tests.Rendering
             {
                 Assert.AreEqual(3 * 4, mesh.vertexCount); // two tops plus one wall
                 Assert.AreEqual(4, CountVerticesFacing(mesh, Vector3.left));
-                Assert.AreEqual(peak * TileShape.HeightUnitInTileWidths, mesh.bounds.max.y, 1e-4f);
+                Assert.AreEqual(peak * TileShape.HeightStepInTileWidths, mesh.bounds.max.y, 1e-4f);
             }
             finally
             {

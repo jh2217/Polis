@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Polis.Sim;
+using Polis.Sim.City;
 using Polis.Sim.Grids;
-using Polis.Sim.Terrain;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -15,9 +15,10 @@ namespace Polis.Unity.Rendering
     /// </summary>
     public static class TerrainGridBuilder
     {
-        /// <summary>Lift above the surface so lines don't z-fight with the terrain.</summary>
+        // Lift above the surface so lines don't z-fight with the terrain.
         private const float Lift = 0.02f;
 
+        /// <summary>The line mesh outlining every tile of the map, in world units (see TerrainSpace).</summary>
         public static Mesh Build(HeightMap map)
         {
             var b = new Builder(map);
@@ -28,6 +29,7 @@ namespace Polis.Unity.Rendering
 
         private sealed class Builder
         {
+            private readonly MapSize _tiles;
             private readonly int _tw;
             private readonly int _th;
             private readonly TileShape[] _shapes;
@@ -36,12 +38,10 @@ namespace Polis.Unity.Rendering
 
             public Builder(HeightMap map)
             {
-                _tw = map.Size.X;
-                _th = map.Size.Y;
-                _shapes = new TileShape[_tw * _th];
-                for (int ty = 0; ty < _th; ty++)
-                for (int tx = 0; tx < _tw; tx++)
-                    _shapes[ty * _tw + tx] = TileShape.Of(map, tx, ty);
+                _tiles = map.Size;
+                _tw = _tiles.X;
+                _th = _tiles.Y;
+                _shapes = TileShape.AllOf(map);
             }
 
             /// <summary>
@@ -89,14 +89,14 @@ namespace Polis.Unity.Rendering
                 return mesh;
             }
 
-            private TileShape Shape(int tx, int ty) => _shapes[ty * _tw + tx];
+            private TileShape Shape(int tx, int ty) => _shapes[_tiles.Index(tx, ty)];
 
             // A tile's right edge is the neighbor's left edge, and its top edge is the neighbor's bottom edge.
             private static bool SameRightEdge(TileShape s, TileShape right) => right.H00 == s.H10 && right.H01 == s.H11;
 
             private static bool SameTopEdge(TileShape s, TileShape above) => above.H00 == s.H01 && above.H10 == s.H11;
 
-            /// <summary>The lowest and highest height that the tiles around vertex (vx, vy) assign to it.</summary>
+            // The lowest and highest height that the tiles around vertex (vx, vy) assign to it.
             private (int low, int high) HeightRangeAt(int vx, int vy)
             {
                 int low = int.MaxValue;
@@ -120,8 +120,8 @@ namespace Polis.Unity.Rendering
             {
                 _indices.Add(_vertices.Count);
                 _indices.Add(_vertices.Count + 1);
-                _vertices.Add(new Vector3(x0, h0 * TileShape.HeightUnitInTileWidths + Lift, z0));
-                _vertices.Add(new Vector3(x1, h1 * TileShape.HeightUnitInTileWidths + Lift, z1));
+                _vertices.Add(TerrainSpace.Position(x0, z0, h0) + Vector3.up * Lift);
+                _vertices.Add(TerrainSpace.Position(x1, z1, h1) + Vector3.up * Lift);
             }
         }
     }

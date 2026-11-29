@@ -1,8 +1,8 @@
 # Rainfall simulation: wind sweep for the world map
 
-This model computes the climate of the **world map**, the coarse map on which the player picks a site (see section 3.0 of `hydrology-city-builder-design.md`). Each world-map cell stands for a large area, so the effects the model produces are real at that scale: rain shadows behind mountain ranges, wet windward slopes, and moisture decaying inland from the coast. The city map is a few km across, where real climate barely varies, so it does not run this model; it takes the climate of its site (temperature, annual precipitation, air humidity) and any river crossing the site from the world map.
+This model computes the climate of the **world map**, the coarse map on which the player picks a site (see section 3.0 of `hydrology-city-builder-design.md`). Each world-map tile stands for a large area, so the effects the model produces are real at that scale: rain shadows behind mountain ranges, wet windward slopes, and moisture decaying inland from the coast. The city map is a few km across, where real climate barely varies, so it does not run this model; it takes the climate of its site (temperature, annual precipitation, air humidity) and any river crossing the site from the world map.
 
-The model uses the grid conventions of the shared algorithms: it works on the world map's own cells and height steps, and its cell size and height step are parameters, not the city map's scale.
+The model uses the grid conventions of the shared algorithms: it works on the world map's own tiles and height steps, and its tile size and height step are parameters, not the city map's scale.
 
 ## 1. Grid conventions (vertex storage)
 
@@ -22,7 +22,7 @@ int IndexV(int x, int y) => y * (tilesX + 1) + x;
 int IndexT(int x, int y) => y * tilesX + x;
 ```
 
-Indexing a vertex array with the tile stride shears the whole field by one cell per row and raises no error, so these two helpers are the only places indexing is written by hand.
+Indexing a vertex array with the tile stride shears the whole field by one tile per row and raises no error, so these two helpers are the only places indexing is written by hand.
 
 ### 1.2 Sample positions
 
@@ -60,13 +60,13 @@ All three conversions (shares compound, amounts multiply, deposits divide) live 
 
 ### 1.6 Edges
 
-Boundary vertices represent half a cell and corner vertices a quarter. This is irrelevant for intensity fields such as precipitation depth. Any computation that sums water volume across vertices must weight each vertex by its area share. The exact conservation test (section 8) is run per lane, where the weighting is not needed.
+Boundary vertices represent half a tile and corner vertices a quarter. This is irrelevant for intensity fields such as precipitation depth. Any computation that sums water volume across vertices must weight each vertex by its area share. The exact conservation test (section 8) is run per lane, where the weighting is not needed.
 
 ### 1.7 Units
 
 - **Temperature** is in °C.
 - **Elevation** is in meters of simulated height, and `lapseRate` is in °C per meter (the real-world figure is about 0.0065).
-- **Tile size for climate purposes** is `climateTileSizeMeters`, the real distance one world-map cell represents, typically 0.5 to 1 km, so that a map of a few hundred cells spans a plausible climate region. It is much larger than the city map's 10 m tiles.
+- **Tile size for climate purposes** is `climateTileSizeMeters`, the real distance one world-map tile represents, typically 0.5 to 1 km, so that a map of a few hundred tiles spans a plausible climate region. It is much larger than the city map's 10 m tiles.
 - Game terrain is often vertically compressed compared with reality. Compensate by raising `lapseRate`, which stays a tuned value expressed in real units.
 - The display-only vertical exaggeration used by the renderer never enters the climate pipeline. Temperature and the sweep read simulation elevation only.
 
@@ -345,9 +345,9 @@ Wet vertices move toward a mild temperature, and dry vertices stay more extreme.
 
 ### 5.6 Rain recycling by the ground
 
-In reality land adds vapor too, which is why forested interiors stay wet, but only as much as its soil and plants hold, and that water comes from the rain. Open-water evaporation over all land would give every cell an unlimited source: dry air crossing a dry plain would moisten without limit and eventually rain everywhere.
+In reality land adds vapor too, which is why forested interiors stay wet, but only as much as its soil and plants hold, and that water comes from the rain. Open-water evaporation over all land would give every tile an unlimited source: dry air crossing a dry plain would moisten without limit and eventually rain everywhere.
 
-Instead, the ground gives back `rainRecycling` of the rain that reached it, in the same step, capped at the room left in the surface air (`groundCapacity - water`). Dry air over dry land stays dry, and rain on coasts and windward slopes is carried further inland, each tile passing on part of what fell on it. It runs in a single pass with no circular dependency, and conserves water: the air loses the rain minus what is recycled. Water surfaces evaporate on their own through `isWaterV`; soil wetness and vegetation can later scale `rainRecycling` per cell.
+Instead, the ground gives back `rainRecycling` of the rain that reached it, in the same step, capped at the room left in the surface air (`groundCapacity - water`). Dry air over dry land stays dry, and rain on coasts and windward slopes is carried further inland, each tile passing on part of what fell on it. It runs in a single pass with no circular dependency, and conserves water: the air loses the rain minus what is recycled. Water surfaces evaporate on their own through `isWaterV`; soil wetness and vegetation can later scale `rainRecycling` per tile.
 
 ### 5.7 Second sweep direction
 
@@ -486,7 +486,7 @@ The same stores (total water with its vapor and cloud partition, and precipitati
 - Cloud base uses the parcel temperature, and surface humidity uses the ground temperature including local noise, so the two can disagree slightly on noisy ground.
 - The rain-out fraction depends on the choice of a climate tile size, a wind speed, and a delay time, which are tuning values and not measurements.
 - No spatially varying wind, sea breezes, storms, or seasons in the static version.
-- Soil and vegetation feedback is limited to one rain-recycling share for all land; letting soil wetness or vegetation scale it per cell is the next step.
+- Soil and vegetation feedback is limited to one rain-recycling share for all land; letting soil wetness or vegetation scale it per tile is the next step.
 
 ## 11. Glossary
 

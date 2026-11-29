@@ -7,10 +7,10 @@ namespace Polis.Sim.Hydrology
 {
     /// <summary>
     /// Fills every depression in a height grid up to the level at which it overflows, so that from every vertex
-    /// water can reach the edge of the map, where it leaves, without ever going uphill. A filled depression is where
-    /// a lake would stand; the terrain itself is not changed.
+    /// water can reach the edge of the map, or another outlet such as a major river, without ever going uphill. A
+    /// filled depression is where a lake would stand; the terrain itself is not changed.
     ///
-    /// Uses Priority-Flood (Barnes, Lehman and Mulla, 2014): flood inward from the map's edge, always continuing from
+    /// Uses Priority-Flood (Barnes, Lehman and Mulla, 2014): flood inward from the outlets, always continuing from
     /// the lowest vertex reached so far. A vertex reached from a higher one lies in a depression and is raised to that
     /// level. Heights are whole height steps, so the queue is a bucket per height and the fill takes linear time.
     /// Water moves between the four neighbours east, north, west and south, as in the water simulation, so a gap
@@ -19,10 +19,14 @@ namespace Polis.Sim.Hydrology
     internal static class PitFilling
     {
         private static readonly (int dx, int dy)[] Neighbors =
-            ((CompassDirection[])Enum.GetValues(typeof(CompassDirection))).Where(d => d.IsCardinal()).Select(d => d.Step()).ToArray();
+            CardinalDirections.All.ToArray().Select(d => d.Step()).ToArray();
 
         /// <summary>A new map with every depression in heights filled to its overflow level; elsewhere the heights are unchanged.</summary>
-        public static HeightMap Filled(HeightMap heights)
+        /// <param name="outlets">
+        /// Vertices besides the map's edge where water leaves, such as a major river's, which carries it off the map;
+        /// ground draining to one is not a depression. None if null.
+        /// </param>
+        public static HeightMap Filled(HeightMap heights, IEnumerable<(int x, int y)> outlets = null)
         {
             var filled = new HeightMap(heights.Size);
             if (heights.Data.Length == 0) return filled;
@@ -43,8 +47,12 @@ namespace Polis.Sim.Hydrology
             // Water leaves the map at its edge, so every edge vertex drains as it is.
             for (int y = 0; y < size.Y; y++)
             for (int x = 0; x < size.X; x++)
-                if (x == 0 || y == 0 || x == size.X - 1 || y == size.Y - 1)
+                if (size.OnEdge(x, y))
                     Reach(x, y, heights[x, y]);
+            if (outlets != null)
+                foreach (var (x, y) in outlets)
+                    if (!reached[heights.Index(x, y)])
+                        Reach(x, y, heights[x, y]);
 
             // Levels only rise as the flood spreads, so the buckets are emptied in order, lowest first.
             for (int bucket = 0; bucket < buckets.Length; bucket++)

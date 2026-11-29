@@ -9,6 +9,7 @@ namespace Polis.Sim.Climate
     /// </summary>
     internal static class TemperatureGenerator
     {
+        /// <summary>What Generate produces.</summary>
         public readonly struct Result
         {
             /// <summary>Temperature at each vertex, in degrees C.</summary>
@@ -23,22 +24,23 @@ namespace Polis.Sim.Climate
             }
         }
 
-        /// <param name="heights">Vertex heights; the result has the same vertex layout.</param>
-        public static Result Generate(HeightMap heights, ClimateSettings climate)
+        /// <param name="heights">Vertex heights in height steps above siteElevation; the result has the same vertex layout.</param>
+        /// <param name="siteElevation">The elevation of height 0, in metres above sea level.</param>
+        /// <param name="scale">The height of a height step, which turns heights into metres.</param>
+        public static Result Generate(HeightMap heights, float siteElevation, ClimateSettings climate, GridScale scale)
         {
             climate = climate.Validated();
             var temperature = new FloatMap(heights.Size);
             for (int y = 0; y < temperature.VertexSize.Y; y++)
             for (int x = 0; x < temperature.VertexSize.X; x++)
-                temperature[x, y] = TemperatureAtHeight(heights[x, y], climate);
+                temperature[x, y] = TemperatureAtElevation(siteElevation + heights[x, y] * scale.MetersPerHeightStep, climate);
             return new Result(temperature, ClimateIndex.TemperatureIndexOf(temperature));
         }
 
-        /// <summary>The temperature in degrees C at the given height, in height units: sea level cooled by the lapse rate.</summary>
-        public static float TemperatureAtHeight(float height, ClimateSettings climate)
+        /// <summary>The temperature in degrees C at the given elevation in metres above sea level: sea level cooled by the lapse rate.</summary>
+        public static float TemperatureAtElevation(float meters, ClimateSettings climate)
         {
             climate = climate.Validated();
-            float meters = height * CityScale.MetersPerHeightUnit;
             return climate.SeaLevelTemperature - Atmosphere.CoolingPerKilometer * meters / 1000f;
         }
     }

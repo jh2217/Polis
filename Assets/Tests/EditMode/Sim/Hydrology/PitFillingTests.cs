@@ -7,25 +7,8 @@ namespace Polis.Sim.Tests.Hydrology
 {
     public class PitFillingTests
     {
-        private static HeightMap Uniform(int tiles, int height)
-        {
-            var map = new HeightMap(tiles, tiles);
-            for (int i = 0; i < map.Data.Length; i++) map.Data[i] = height;
-            return map;
-        }
-
-        // Random heights from 0 to 9: rough terrain full of pits of every shape.
-        private static HeightMap Rough(int tiles, ulong seed)
-        {
-            var rng = new SimRng(seed);
-            var map = new HeightMap(tiles, tiles);
-            for (int i = 0; i < map.Data.Length; i++) map.Data[i] = rng.NextInt(10);
-            return map;
-        }
-
         // Every vertex from which water can reach the edge without going uphill: flood inward from the edge,
         // stepping only onto neighbours at least as high (east, north, west and south, as water flows).
-        private static readonly (int dx, int dy)[] WaterNeighbours = { (1, 0), (0, 1), (-1, 0), (0, -1) };
 
         private static bool[] DrainsToEdge(HeightMap map)
         {
@@ -34,7 +17,7 @@ namespace Polis.Sim.Tests.Hydrology
             var open = new Stack<(int x, int y)>();
             for (int y = 0; y < size.Y; y++)
             for (int x = 0; x < size.X; x++)
-                if (x == 0 || y == 0 || x == size.X - 1 || y == size.Y - 1)
+                if (size.OnEdge(x, y))
                 {
                     drains[map.Index(x, y)] = true;
                     open.Push((x, y));
@@ -42,8 +25,9 @@ namespace Polis.Sim.Tests.Hydrology
             while (open.Count > 0)
             {
                 var (x, y) = open.Pop();
-                foreach (var (dx, dy) in WaterNeighbours)
+                foreach (var direction in CardinalDirections.All)
                 {
+                    var (dx, dy) = direction.Step();
                     int nx = x + dx, ny = y + dy;
                     if (!map.InBounds(nx, ny) || drains[map.Index(nx, ny)] || map[nx, ny] < map[x, y]) continue;
                     drains[map.Index(nx, ny)] = true;
@@ -56,7 +40,7 @@ namespace Polis.Sim.Tests.Hydrology
         [Test]
         public void Filled_LetsWaterReachTheEdgeFromEveryVertex()
         {
-            var filled = PitFilling.Filled(Rough(24, 3));
+            var filled = PitFilling.Filled(GridFixtures.Rough(24, 3));
 
             foreach (bool drains in DrainsToEdge(filled)) Assert.IsTrue(drains);
         }
@@ -64,7 +48,7 @@ namespace Polis.Sim.Tests.Hydrology
         [Test]
         public void Filled_NeverLowersTheGround()
         {
-            var heights = Rough(24, 5);
+            var heights = GridFixtures.Rough(24, 5);
 
             var filled = PitFilling.Filled(heights);
 
@@ -74,7 +58,7 @@ namespace Polis.Sim.Tests.Hydrology
         [Test]
         public void Filled_LeavesGroundThatAlreadyDrainsUnchanged()
         {
-            var heights = Rough(24, 7);
+            var heights = GridFixtures.Rough(24, 7);
             var drains = DrainsToEdge(heights);
 
             var filled = PitFilling.Filled(heights);
@@ -86,7 +70,7 @@ namespace Polis.Sim.Tests.Hydrology
         [Test]
         public void Filled_IsAlreadyFilled()
         {
-            var filled = PitFilling.Filled(Rough(24, 9));
+            var filled = PitFilling.Filled(GridFixtures.Rough(24, 9));
 
             CollectionAssert.AreEqual(filled.Data, PitFilling.Filled(filled).Data);
         }
@@ -96,7 +80,7 @@ namespace Polis.Sim.Tests.Hydrology
         {
             // A basin in ground at height 5: its floor (3 x 3 vertices) is at 0, and its rim has one low saddle at 2,
             // which leads down to the edge at 1.
-            var heights = Uniform(6, 5);
+            var heights = GridFixtures.Level(6, 5);
             for (int y = 2; y <= 4; y++)
             for (int x = 2; x <= 4; x++)
                 heights[x, y] = 0;
@@ -116,7 +100,7 @@ namespace Polis.Sim.Tests.Hydrology
         public void Filled_FillsAPitWhoseOnlyGapIsDiagonal()
         {
             // A channel at 0 running diagonally to the corner: water cannot pass between two high vertices on a diagonal.
-            var heights = Uniform(4, 5);
+            var heights = GridFixtures.Level(4, 5);
             heights[2, 2] = 0;
             heights[1, 1] = 0;
             heights[0, 0] = 0;
@@ -131,7 +115,7 @@ namespace Polis.Sim.Tests.Hydrology
         public void Filled_LetsWaterLeaveThroughAStraightGap()
         {
             // The same channel with a straight step at each turn drains to the corner.
-            var heights = Uniform(4, 5);
+            var heights = GridFixtures.Level(4, 5);
             heights[2, 2] = 0;
             heights[1, 2] = 0;
             heights[1, 1] = 0;
@@ -145,9 +129,52 @@ namespace Polis.Sim.Tests.Hydrology
         }
 
         [Test]
+        public void Filled_LetsWaterDrainIntoAnOutletInsideTheMap()
+        {
+            // The basin from the rim test with no saddle, so it fills to its rim; a river vertex on its floor drains it.
+            var heights = GridFixtures.Level(6, 5);
+            for (int y = 2; y <= 4; y++)
+            for (int x = 2; x <= 4; x++)
+                heights[x, y] = 0;
+
+            var filled = PitFilling.Filled(heights, new[] { (3, 3) });
+
+            for (int y = 2; y <= 4; y++)
+            for (int x = 2; x <= 4; x++)
+                Assert.AreEqual(0, filled[x, y], $"floor at ({x}, {y})");
+        }
+
+        [Test]
+        public void Filled_RaisesGroundBelowAnOutletOnlyToTheOutletsLevel()
+        {
+            // A pit at 0 beside a river vertex at 2 in ground at 5: it overflows into the river.
+            var heights = GridFixtures.Level(6, 5);
+            heights[3, 3] = 2;
+            heights[4, 3] = 0;
+
+            var filled = PitFilling.Filled(heights, new[] { (3, 3) });
+
+            Assert.AreEqual(2, filled[3, 3]);
+            Assert.AreEqual(2, filled[4, 3]);
+        }
+
+        [Test]
+        public void Filled_WithoutOutletsInsideTheMapFillsTheBasin()
+        {
+            var heights = GridFixtures.Level(6, 5);
+            for (int y = 2; y <= 4; y++)
+            for (int x = 2; x <= 4; x++)
+                heights[x, y] = 0;
+
+            var filled = PitFilling.Filled(heights);
+
+            Assert.AreEqual(5, filled[3, 3]);
+        }
+
+        [Test]
         public void Filled_KeepsTheEdgeAsItIs()
         {
-            var heights = Rough(16, 11);
+            var heights = GridFixtures.Rough(16, 11);
 
             var filled = PitFilling.Filled(heights);
 
@@ -167,7 +194,7 @@ namespace Polis.Sim.Tests.Hydrology
         [Test]
         public void Filled_ReturnsANewMap()
         {
-            var heights = Rough(8, 1);
+            var heights = GridFixtures.Rough(8, 1);
             var before = (int[])heights.Data.Clone();
 
             var filled = PitFilling.Filled(heights);

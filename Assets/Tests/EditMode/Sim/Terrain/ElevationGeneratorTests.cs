@@ -6,19 +6,21 @@ namespace Polis.Sim.Tests.Terrain
 {
     public class ElevationGeneratorTests
     {
-        private static ElevationGenerator.Result Generate(MapSize size, SimRng rng, ElevationSettings settings) =>
-            ElevationGenerator.Generate(size, rng, settings, CityScale.Grid);
+        private static readonly GridScale Scale = new GridScale(10f, 2f);
+
+        private static ElevationGenerator.Result Generate(MapSize size, SimRng rng, ElevationSettings settings, float lowestElevation = 0f) =>
+            ElevationGenerator.Generate(size, rng, settings, lowestElevation, Scale);
 
         [Test]
         public void Generate_CoarserCells_SampleTheSameTerrainInMetres()
         {
-            // Cells twice as wide: every vertex of the coarse map lies where every other vertex of the fine map does.
+            // Tiles twice as wide: every vertex of the coarse map lies where every other vertex of the fine map does.
             var s = ElevationSettings.Default;
             s.UseSeed = true;
             s.Seed = 4;
 
-            var fine = ElevationGenerator.Generate(new MapSize(32, 32), new SimRng(1), s, new GridScale(10f, 2f));
-            var coarse = ElevationGenerator.Generate(new MapSize(16, 16), new SimRng(1), s, new GridScale(20f, 2f));
+            var fine = ElevationGenerator.Generate(new MapSize(32, 32), new SimRng(1), s, 0f, new GridScale(10f, 2f));
+            var coarse = ElevationGenerator.Generate(new MapSize(16, 16), new SimRng(1), s, 0f, new GridScale(20f, 2f));
 
             for (int y = 0; y < coarse.Elevation.VertexSize.Y; y++)
             for (int x = 0; x < coarse.Elevation.VertexSize.X; x++)
@@ -37,19 +39,19 @@ namespace Polis.Sim.Tests.Terrain
         }
 
         [Test]
-        public void Generate_ElevationIsWithinZeroAndMaxElevation_AndVaries()
+        public void Generate_ElevationRisesFromTheLowestElevationByUpToTheRelief_AndVaries()
         {
             var s = ElevationSettings.Default;
-            var m = Generate(new MapSize(64, 64), new SimRng(5), s).Elevation;
+            var m = Generate(new MapSize(64, 64), new SimRng(5), s, 300f).Elevation;
             float min = float.MaxValue, max = float.MinValue;
             foreach (float v in m.Data)
             {
-                Assert.GreaterOrEqual(v, 0f);
-                Assert.LessOrEqual(v, s.MaxElevation);
+                Assert.GreaterOrEqual(v, 300f);
+                Assert.LessOrEqual(v, 300f + s.Relief);
                 if (v < min) min = v;
                 if (v > max) max = v;
             }
-            Assert.Greater(max - min, 3f * CityScale.MetersPerHeightUnit);
+            Assert.Greater(max - min, 3f * Scale.MetersPerHeightStep);
         }
 
         [Test]
@@ -60,7 +62,7 @@ namespace Polis.Sim.Tests.Terrain
             bool between = false;
             foreach (float v in m.Data)
             {
-                float steps = v / CityScale.MetersPerHeightUnit;
+                float steps = v / Scale.MetersPerHeightStep;
                 if (System.Math.Abs(steps - System.Math.Round(steps)) > 0.1f) between = true;
             }
             Assert.IsTrue(between);
@@ -74,15 +76,15 @@ namespace Polis.Sim.Tests.Terrain
         }
 
         [Test]
-        public void Generate_MaxElevationBelowOneStep_StillRisesUpToOneStep()
+        public void Generate_ReliefBelowOneStep_StillRisesUpToOneStep()
         {
             var s = ElevationSettings.Default;
-            s.MaxElevation = 0f;
+            s.Relief = 0f;
             var m = Generate(new MapSize(16, 16), new SimRng(2), s).Elevation;
             float max = 0f;
             foreach (float v in m.Data)
             {
-                Assert.That(v, Is.InRange(0f, CityScale.MetersPerHeightUnit));
+                Assert.That(v, Is.InRange(0f, Scale.MetersPerHeightStep));
                 max = System.Math.Max(max, v);
             }
             Assert.Greater(max, 0f);
@@ -248,7 +250,7 @@ namespace Polis.Sim.Tests.Terrain
         {
             var wild = ElevationSettings.Default;
             wild.FlatnessStrength = 2f;
-            wild.MaxElevation = 0f;
+            wild.Relief = 0f;
 
             var a = Generate(new MapSize(16, 16), new SimRng(5), wild).Elevation;
             var b = Generate(new MapSize(16, 16), new SimRng(5), wild.Validated()).Elevation;
@@ -267,6 +269,15 @@ namespace Polis.Sim.Tests.Terrain
                 if (y + 1 < map.VertexSize.Y) total += System.Math.Abs(map[x, y + 1] - map[x, y]);
             }
             return total;
+        }
+
+        [Test]
+        public void Generate_AHigherLowestElevationRaisesTheWholeMap_KeepingItsShape()
+        {
+            var a = Generate(new MapSize(16, 16), new SimRng(3), ElevationSettings.Default).Elevation;
+            var b = Generate(new MapSize(16, 16), new SimRng(3), ElevationSettings.Default, 1000f).Elevation;
+
+            for (int i = 0; i < a.Data.Length; i++) Assert.AreEqual(a.Data[i] + 1000f, b.Data[i], 1e-3f);
         }
     }
 }

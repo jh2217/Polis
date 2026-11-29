@@ -3,6 +3,7 @@
     "rootNamespace": "Polis.Unity",
     "references": [
         "Polis.Sim",
+        "Polis.Sim.City",
         "Unity.InputSystem"
     ],
     "includePlatforms": [],

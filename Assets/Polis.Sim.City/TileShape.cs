@@ -1,10 +1,11 @@
 using System;
 using Polis.Sim.Grids;
 
-namespace Polis.Sim.Terrain
+namespace Polis.Sim.City
 {
     /// <summary>
-    /// The surface of one tile, defined by the heights at its four corner vertices.
+    /// The surface of one city tile, defined by the heights at its four corner vertices. Its slope limit and proportions
+    /// are the city map's (CityScale).
     /// Corner names are H{dx}{dy}: H10 is the vertex at (tx + 1, ty).
     /// A tile whose corners are all at one height is flat; one whose corners differ by up to MaxSlope height steps
     /// (CliffRiseMeters) is a slope. If its raw corners differ by more, it is a cliff tile: its top is clamped to the
@@ -17,10 +18,10 @@ namespace Polis.Sim.Terrain
         public const float CliffRiseMeters = 10f;
 
         /// <summary>The steepest slope a tile may have, in whole height steps (CliffRiseMeters); anything steeper is a cliff.</summary>
-        public const int MaxSlope = (int)(CliffRiseMeters / CityScale.MetersPerHeightUnit);
+        public const int MaxSlope = (int)(CliffRiseMeters / CityScale.MetersPerHeightStep);
 
         /// <summary>The world height of one height step, in tile widths (true proportions).</summary>
-        public const float HeightUnitInTileWidths = CityScale.MetersPerHeightUnit / CityScale.MetersPerTile;
+        public const float HeightStepInTileWidths = CityScale.MetersPerHeightStep / CityScale.MetersPerTile;
 
         public readonly int H00;
         public readonly int H10;
@@ -39,6 +40,18 @@ namespace Polis.Sim.Terrain
             IsCliff = isCliff;
         }
 
+        /// <summary>The shape of every tile of the map, at map.Size.Index(tx, ty).</summary>
+        public static TileShape[] AllOf(HeightMap map)
+        {
+            var tiles = map.Size;
+            var shapes = new TileShape[tiles.Count];
+            for (int ty = 0; ty < tiles.Y; ty++)
+            for (int tx = 0; tx < tiles.X; tx++)
+                shapes[tiles.Index(tx, ty)] = Of(map, tx, ty);
+            return shapes;
+        }
+
+        /// <summary>The shape of tile (tx, ty), whose corners are the vertices (tx, ty) to (tx + 1, ty + 1).</summary>
         public static TileShape Of(HeightMap map, int tx, int ty)
         {
             int h00 = map[tx, ty];

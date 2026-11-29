@@ -16,6 +16,7 @@ A tile-based city builder at roughly Age of Empires map scale (about 120×120 to
 | Terrain data | Heightmap (one elevation per tile), not voxels | Every algorithm in this plan assumes it; voxels are a much bigger project |
 | Underground | 2–4 discrete 2D layers (aquifers), not a voxel underground | Gives real groundwater behavior at near-heightmap cost |
 | Underground construction (pipes, tunnels, basements) | **Out of MVP, door left open** | Biggest scope item, most separable from the hydrology work |
+| Major rivers too wide to cross the city map with land on both banks (Amazon scale) | **Out of MVP, door left open** | The major river crosses the map from edge to edge; past roughly 500 m³/s on a 1.28 km map its channel and floodplain fill most of the map. Riverside sites, with the river along one edge and the city on one bank, would bring them in |
 | Sewage | Abstract: coverage-radius treatment plus a pollution field | Keeps "upstream pollution poisons downstream wells" without a pipe-network simulation |
 | Irrigation | Surface canals using the existing water sim | Needs no underground construction |
 | Engine | **Unity 6 with C#** (Godot 4 is a viable alternative) | Strong precedent for this genre, good simulation tooling |
@@ -27,7 +28,7 @@ A tile-based city builder at roughly Age of Empires map scale (about 120×120 to
 
 ### 3.0 World map and city map
 
-The game has two maps. The **world map** is coarse (each cell stands for a large area) and exists to pick a site and give it a climate. The **city map** is where the player builds, at 10 m tiles. The world map is not built yet; the city map is built first and takes its regional climate as settings until then.
+The game has two maps. The **world map** is coarse (each tile stands for a large area) and exists to pick a site and give it a climate. The **city map** is where the player builds, at 10 m tiles. The world map is not built yet; the city map is built first and takes its regional climate as settings until then.
 
 | Algorithm | World map | City map |
 |---|---|---|
@@ -41,9 +42,9 @@ The game has two maps. The **world map** is coarse (each cell stands for a large
 | Surface water, groundwater, player water tools, irrigation, sewage, economy (3.3 to 3.7) | No | Yes |
 | Camera, X-ray, overlays (3.8) | Simple top-down view | Yes |
 
-**Shared algorithms do not assume the city's scale.** The algorithms in both columns work in cells and height steps. Anything that needs metres (cell size, height step, a slope threshold) takes the scale as a parameter instead of reading the city map's scale directly, so the world map can reuse them.
+**Shared algorithms do not assume the city's scale.** The algorithms in both columns work in tiles and height steps. Anything that needs metres (tile size, height step, a slope threshold) takes the scale as a parameter instead of reading the city map's scale directly, so the world map can reuse them.
 
-**The world map feeds the city map.** The site's climate becomes the city map's regional climate settings, and a large river crossing the site enters the city map at an edge with a given flow, so city hydrology takes edge inflow as an input.
+**The world map feeds the city map.** The site's climate becomes the city map's regional climate settings, the site's elevation above sea level sets how high the city map's lowest ground lies (so a mountain valley is colder than a coastal plain with the same terrain), and a large river crossing the site enters the city map at an edge with a given flow, so city hydrology takes edge inflow as an input.
 
 ### 3.1 Terrain generation (runs once, at map creation)
 
@@ -61,9 +62,20 @@ The goal is varied land (mountains, plains, valleys, deserts, wetlands), not one
 
 ### 3.2 Static hydrology (also at map creation)
 
-1. **Pit filling.** Noise terrain has many tiny local minima where flow would stop. Fill them (priority-flood or similar) so every cell drains somewhere. Heights are whole 2 m steps, so the terrain has large flats (terraces, and the filled pits themselves) with no downhill direction; resolve flow across flats (priority-flood with flat resolution, or a tiny epsilon gradient toward the flat's outlet) so water still leaves them.
-2. **D4 flow direction.** Each cell points to its lowest neighbor among the 4 straight ones (east, north, west, south); on a flat, to a neighbor one step closer to where the flat drops away. Ties between equally good neighbors are broken by a hash of the position, so water favors no direction across the map. Water moves between the same 4 neighbors in every step (pit filling, routing, the surface-water CA), so a river is always connected through tile edges, and a dam or gate on an edge can block it; a diagonal gap between two high cells does not let water through.
-3. **Flow accumulation.** Add up the discharge (m³/s) draining through each cell (process in topological order, not recursively). Each cell contributes its runoff: precipitation minus evaporation, from Turc's formula with the cell's temperature, so a dry or hot region gathers little water and a wet or cold one a lot. A major river entering at a map edge adds its inflow at the entry cell, so it and the local streams share one discharge field. A stream runs where discharge reaches that of a brook flowing all year (about 1 L/s, a fixed physical threshold); its width grows with the square root of discharge (about 5 m at 1 m³/s).
+0. **Major river.** A river fed from beyond the map: on the city map from the world map's site, until then a regional setting (its inflow in m³/s and the edges it enters and leaves by). It is laid out and carved before the terrain is rounded to height steps.
+   - **Entry and exit:** at the lowest ground in the middle of the two edges.
+   - **Valley line** (the course without its meanders): the cheapest route between entry and exit across the smoothed terrain. Each metre of height to cut through makes a step costlier, so the valley bends around hills and runs through low ground. How hard the ground is to cut also varies in patches about 200 m across, as rock does, so a valley bends even across level ground.
+   - **Confinement:** each point of the valley line records how confined the valley is, from open lowland to a cut through high ground, by the smoothed ground's height above the lowest along the valley (fully confined at 20 m).
+   - **Meanders:** the course swings left and right across the valley line in turn, with a wavelength of about 11 channel widths. No two bends are alike: each apex comes about half a wavelength after the last, give or take, so bends are 7 to 15 channel widths apart as in real rivers; each swings out by its own amount, anywhere up to the full swing, so the river runs almost straight for a stretch now and then; and the course curves smoothly from one apex to the next. It reaches its full swing within a quarter of a wavelength of the straight run in from each edge, and swings less where the valley is confined (by the share 1 − confinement², so only a fully confined river runs straight).
+   - **Floodplain:** flat, and always wide enough to hold the meander belt. Broad where the valley is open (two channel widths beyond the belt on each side), narrowing to half a channel width beside the channel where it is confined. Both are stylistic choices, not measurements; a regional setting for how broad valleys are can come later.
+   - **Channel:** winds along the meandering course, as wide as the river and one height step below the floodplain.
+   - **Valley sides:** the ground itself cut down, lowered to the floodplain at its edge and less and less farther out, so nearby hills keep their shape. They flare out at the foot and round off at the top, averaging about 22° where the valley is confined and 7° where it is open (stylistic choices within what real valleys show). Each side reaches as far as the land beside it stands high; where a hill still rises faster than that, the cut settles to about 31°, the slope loose ground holds, so the carving adds no cliffs.
+   - **Bed:** falls gently down the valley (about 0.5 m per km) and lies low enough that the floodplain is nowhere above the ground along the course, so the river cuts through high ground. Where the fall adds up to less than one height step across the map, the floodplain is placed in the middle of a step, so it rounds to one level instead of splitting at a straight line across the valley. The carving's depth does not yet depend on the river's discharge (see build step 16); erosion runs after the carving and can soften it.
+   - **After rounding:** a river vertex left a step above the one before it is lowered, so the bed never rises toward the exit; the channel itself stays flat.
+   - **Water:** pit filling treats the river's vertices as outlets, like the map edge, and flow routing sends the river's water along its course, and level ground beside it, such as the channel floor, into it.
+1. **Pit filling.** Noise terrain has many tiny local minima where flow would stop. Fill them (priority-flood or similar) so every vertex drains somewhere. Heights are whole 2 m steps, so the terrain has large flats (terraces, and the filled pits themselves) with no downhill direction; resolve flow across flats (priority-flood with flat resolution, or a tiny epsilon gradient toward the flat's outlet) so water still leaves them.
+2. **D4 flow direction.** Each vertex points to its lowest neighbor among the 4 straight ones (east, north, west, south); on a flat, to a neighbor one step closer to where the flat drops away. Ties between equally good neighbors are broken by a hash of the position, so water favors no direction across the map. Water moves between the same 4 neighbors in every step (pit filling, routing, the surface-water CA), so a river is always connected through tile edges, and a dam or gate on an edge can block it; a diagonal gap between two high vertices does not let water through.
+3. **Flow accumulation.** Add up the discharge (m³/s) draining through each vertex (process in topological order, not recursively). Each vertex contributes the runoff of one tile of land around it: precipitation minus evaporation, from Turc's formula with the vertex's temperature, so a dry or hot region gathers little water and a wet or cold one a lot. A major river entering at a map edge adds its inflow at the entry vertex, so it and the local streams share one discharge field. A stream runs where discharge reaches that of a brook flowing all year (about 1 L/s, a fixed physical threshold); its width grows with the square root of discharge (about 5 m at 1 m³/s).
 4. **Erosion.** Droplet-based hydraulic erosion (droplets pick up sediment when fast and deposit it when slow) carves valleys along the flow paths. Re-run flow routing afterward.
 5. **Drainage basin IDs.** Flood-fill backward from each river mouth so every tile knows which watershed it belongs to.
 6. **Validity check.** Reject and reroll seeds without a usable river, enough flat land, or a reasonable biome mix.
@@ -152,7 +164,7 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 5. Noise library (Simplex or Perlin, fractal octaves).
 6. Elevation generator with redistribution curve.
 7. Flatness/roughness field gating the high octaves.
-8. City map climate: temperature cooled with height, the region's precipitation, surface humidity. (The world map's climate, with rain shadows, comes with the world map.)
+8. City map climate: temperature cooled with elevation above sea level (the site's elevation plus the height above the map's lowest ground), the region's precipitation, surface humidity. (The world map's climate, with rain shadows, comes with the world map.)
 9. Biome classifier (Whittaker lookup) producing IDs and splat weights. On the city map, best done after Phase 2, once local wetness exists.
 10. Splat-map terrain shader.
 
@@ -161,12 +173,21 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 ### Phase 2: Static hydrology
 11. Pit filling.
 12. D4 flow direction.
+    - **Follow-up, straight streams across flats:** water now crosses a flat by the shortest way to where it drops away, so a stream crossing a wide flat, such as a tributary over the major river's floodplain, runs in a dead-straight line. Resolve flats toward lower ground and also away from higher ground (Barnes, Lehman and Mulla, 2014), so such streams run along the middle of the flat and bend with it, as real floodplain tributaries do.
 13. Flow accumulation.
-14. River extraction.
+14. River extraction, and the major river: settings, meandering course, valley carving, riverbed repair after rounding, inflow at the entry.
+    - **Follow-up, asymmetric valley sides:** steeper valley sides where the course swings toward them, as a river undercuts the outside of its bends, and gentler ones opposite, where it builds up the inside.
+    - **Follow-up, looping meanders:** the course is the valley line moved sideways, so it can never curl back into the tight, rounded loops of a highly sinuous river. Vary the course's direction along its length instead (the sine-generated curve, Langbein and Leopold, 1966), and cut a loop off where its neck narrows to about a channel width, as floods do. Only worth it if the current river should loop tightly; oxbow lakes do not need it (next item).
+    - **Follow-up, past courses and oxbow lakes:** most oxbow lakes and meander scars on a floodplain are where the river ran before, not cut-offs of its current loops. Generate a few earlier courses across the open floodplain with the same meander code and other seeds, carve short curved stretches of them a little below the floodplain, and seal their ends so pit filling makes them lakes. Not in confined reaches, where real rivers leave none. Gameplay: fertile ground, fishing, stagnant water.
+    - **Design decision, how many streams:** with the default climate (800 mm of rain at 15 °C, about 200 mm of runoff a year), a stream flowing all year (1 L/s) needs about 15 ha draining into it, so a 1.28 km map shows only one or two besides the major river. That is roughly right for streams that flow all year; if maps should read as better watered, add a second, lower threshold for streams that run only after rain (shown dry most of the time, filled by the surface water simulation in rain events) rather than lowering the perennial one.
 15. Thermal erosion.
 16. Hydraulic (droplet) erosion, then re-run flow routing.
+    - **Cutting that depends on discharge:** how deep the major river can cut through high ground, and how strongly its valley line avoids it, should grow with its power (discharge times slope), so a small river winds around hills or pools behind them instead of cutting through. Today the depth does not depend on the inflow at all: on the scene's map a 1 L/s inflow lowers about a quarter of the map and cuts 42 m deep, almost as much as a 20 m³/s river.
+    - **Drops on a steeper bed:** a steeper bed may fall several height steps across the map. Put those drops where the valley is most confined, as rapids, keeping the open floodplain flat between them, not where a steady slope happens to cross a rounding boundary: a straight step across a wide floodplain has no natural counterpart. Today the bed falls less than a step on any map shorter than about 4 km, and the carving keeps such a floodplain to one level.
+    - **Closed hollows:** erosion should also drain most of the noise terrain's closed hollows. On the scene's map, pit filling finds about 15 of them, covering 8% of the map and up to 18 m deep, where land shaped by running water has few (glacial and limestone country aside). Count them before and after.
 17. Drainage basin IDs.
 18. Map validity check and reroll.
+    - Include a limit on how much of the map lies in closed hollows (lakes once the surface water fills them), in case erosion leaves many.
 
 *Done when:* valleys and rivers line up, and about 20 seeds look sensible by eye.
 
@@ -176,6 +197,7 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 21. Damping and minimum-flow threshold.
 22. Sources and sinks.
 23. Initialization from worldgen (rivers full, rest dry).
+    - Decide whether closed hollows start dry, filling with rain, or as lakes at their overflow level (FilledHeights). Oxbow lakes (build step 14) only read as oxbows if they start filled.
 24. Active-tile tracking (after the naive version is correct).
 25. Water shader.
 26. Headless tests: mass conservation, closed basins settle, no oscillation, determinism.
@@ -269,11 +291,12 @@ Other procedural generation techniques mentioned
 
 ## 9. Glossary
 
-- **Heightmap:** a grid with one elevation value per tile.
+- **Tile, vertex:** a tile is one square of a map's grid, on either map (10 m on the city map, where it is the square the player builds on; far larger on the world map), and the unit of horizontal distance in the shared algorithms. Vertices sit at the tiles' corners, one tile apart: a map of X by Y tiles has (X + 1) by (Y + 1) of them. Every generated field (heights, climate, discharge, flow directions) has a value at each vertex, and water moves between vertices along tile edges.
+- **Heightmap:** a grid with one elevation value per vertex.
 - **fBm (fractal Brownian motion):** summing noise at several frequencies and amplitudes (octaves) to get natural-looking detail.
 - **Whittaker diagram:** an ecology chart classifying biomes by temperature and precipitation; used as a 2D lookup table in worldgen.
-- **D4 flow routing:** each cell drains to its lowest neighbor among the 4 straight ones (east, north, west, south).
-- **Flow accumulation:** for each cell, the amount of upstream area draining through it.
+- **D4 flow routing:** each vertex drains to its lowest neighbor among the 4 straight ones (east, north, west, south).
+- **Flow accumulation:** for each vertex, the water from upstream draining through it.
 - **Hydraulic erosion:** simulated water carving terrain by picking up and depositing sediment.
 - **Thermal erosion:** material sliding off slopes steeper than a stability threshold.
 - **Cellular automaton (CA):** a grid simulation where each cell updates from simple local rules based on its neighbors.

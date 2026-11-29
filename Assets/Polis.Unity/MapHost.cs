@@ -1,6 +1,6 @@
 using System;
 using Polis.Sim;
-using Polis.Sim.Terrain;
+using Polis.Sim.City;
 using UnityEngine;
 
 namespace Polis.Unity
@@ -12,21 +12,22 @@ namespace Polis.Unity
     public sealed class MapHost : MonoBehaviour
     {
         /// <summary>The current map, or null before the first one is set.</summary>
-        public MapState Current { get; private set; }
+        public CityMapState Current { get; private set; }
 
         /// <summary>Raised after Current is replaced.</summary>
-        public event Action<MapState> Changed;
+        public event Action<CityMapState> Changed;
 
-        public void Set(MapState state)
+        /// <summary>Makes state the current map and raises Changed.</summary>
+        public void Set(CityMapState state)
         {
             Current = state;
             Changed?.Invoke(state);
         }
 
         /// <summary>World-space bounds of a map placed at this host's origin, with heights scaled to world units.</summary>
-        public Bounds BoundsOf(MapState state)
+        public Bounds BoundsOf(CityMapState state)
         {
-            var size = new Vector3(state.Size.X, Mathf.Max(1, state.MaxHeight) * TileShape.HeightUnitInTileWidths, state.Size.Y);
+            var size = TerrainSpace.Position(state.Size.X, state.Size.Y, Mathf.Max(1, state.MaxHeight));
             return new Bounds(transform.position + size * 0.5f, size);
         }
     }

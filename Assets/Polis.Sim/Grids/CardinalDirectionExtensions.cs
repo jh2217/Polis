@@ -2,6 +2,7 @@ using System;
 
 namespace Polis.Sim.Grids
 {
+    /// <summary>Steps and reversals of the four directions along the grid's axes.</summary>
     internal static class CardinalDirectionExtensions
     {
         /// <summary>The direction pointing the opposite way: for an edge of the map, the edge across the map.</summary>

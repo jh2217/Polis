@@ -8,6 +8,7 @@ namespace Polis.Sim
     {
         private ulong _state;
 
+        /// <summary>A sequence for the given seed; any seed, 0 included, gives a well-mixed sequence.</summary>
         public SimRng(ulong seed)
         {
             // SplitMix64 scramble so small/zero seeds still give well-mixed state.

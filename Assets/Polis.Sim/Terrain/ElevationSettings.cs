@@ -23,8 +23,8 @@ namespace Polis.Sim.Terrain
         public float Persistence;
         /// <summary>Power-curve exponent; above 1 pushes most land low (plains) and keeps peaks rare.</summary>
         public float Redistribution;
-        /// <summary>The highest ground above the lowest, in metres; at least one height step.</summary>
-        public float MaxElevation;
+        /// <summary>How far the highest ground rises above the lowest, in metres; at least one height step.</summary>
+        public float Relief;
         /// <summary>The typical width of plains, and of the rough land between them, in metres.</summary>
         public float PlainSize;
         /// <summary>How much of the fine-detail octaves is removed where flatness is highest (0 disables plains, 1 is as smooth as the settings allow).</summary>
@@ -32,6 +32,7 @@ namespace Polis.Sim.Terrain
         /// <summary>First octave (0-based) that flatness suppresses; earlier octaves keep the large-scale shape.</summary>
         public int FlatnessFromOctave;
 
+        /// <summary>Hills about 200 m apart rising up to 160 m above the lowest ground, with plains about 600 m across.</summary>
         public static ElevationSettings Default => new ElevationSettings
         {
             UseSeed = false,
@@ -41,7 +42,7 @@ namespace Polis.Sim.Terrain
             Lacunarity = 2f,
             Persistence = 0.5f,
             Redistribution = 1.8f,
-            MaxElevation = 160f,
+            Relief = 160f,
             PlainSize = 600f,
             FlatnessStrength = 0.9f,
             FlatnessFromOctave = 2,
@@ -53,7 +54,7 @@ namespace Polis.Sim.Terrain
             var s = this;
             s.HillSpacing = Math.Max(MinFeatureSize, s.HillSpacing);
             s.Octaves = Math.Max(1, s.Octaves);
-            s.MaxElevation = Math.Max(0f, s.MaxElevation);
+            s.Relief = Math.Max(0f, s.Relief);
             s.PlainSize = Math.Max(MinFeatureSize, s.PlainSize);
             s.FlatnessStrength = Math.Clamp(s.FlatnessStrength, 0f, 1f);
             s.FlatnessFromOctave = Math.Max(0, s.FlatnessFromOctave);

@@ -11,7 +11,7 @@ namespace Polis.Sim.Grids
         public readonly MapSize Size;
         /// <summary>Vertex-grid dimensions: one more than Size in each direction.</summary>
         public readonly MapSize VertexSize;
-        /// <summary>Height at each vertex, in whole height steps of CityScale.MetersPerHeightUnit.</summary>
+        /// <summary>Height at each vertex, in whole height steps (GridScale.MetersPerHeightStep) above the map's lowest possible ground.</summary>
         public readonly int[] Data;
 
         public HeightMap(MapSize size)
@@ -23,6 +23,14 @@ namespace Polis.Sim.Grids
 
         public HeightMap(int x, int y) : this(new MapSize(x, y)) { }
 
+        /// <summary>A new map with the same heights.</summary>
+        internal HeightMap Copy()
+        {
+            var copy = new HeightMap(Size);
+            System.Array.Copy(Data, copy.Data, Data.Length);
+            return copy;
+        }
+
         /// <summary>The heights as floats, one per vertex, in a new FloatMap with the same layout.</summary>
         public FloatMap ToFloatMap()
         {
@@ -32,9 +40,11 @@ namespace Polis.Sim.Grids
             return floats;
         }
 
-        public int Index(int vx, int vy) => vy * VertexSize.X + vx;
+        /// <summary>The position of vertex (vx, vy) in Data.</summary>
+        public int Index(int vx, int vy) => VertexSize.Index(vx, vy);
 
-        public bool InBounds(int vx, int vy) => vx >= 0 && vy >= 0 && vx < VertexSize.X && vy < VertexSize.Y;
+        /// <summary>Whether (vx, vy) is a vertex of the grid.</summary>
+        public bool InBounds(int vx, int vy) => VertexSize.Contains(vx, vy);
 
         public int this[int vx, int vy]
         {

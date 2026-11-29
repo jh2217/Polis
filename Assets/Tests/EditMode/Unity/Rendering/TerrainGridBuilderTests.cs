@@ -1,7 +1,7 @@
 using NUnit.Framework;
 using Polis.Sim;
+using Polis.Sim.City;
 using Polis.Sim.Grids;
-using Polis.Sim.Terrain;
 using Polis.Unity;
 using Polis.Unity.Rendering;
 using UnityEngine;
@@ -36,7 +36,7 @@ namespace Polis.Unity.Tests.Rendering
             var mesh = TerrainGridBuilder.Build(map);
             try
             {
-                float top = TileShape.MaxSlope * TileShape.HeightUnitInTileWidths;
+                float top = TileShape.MaxSlope * TileShape.HeightStepInTileWidths;
                 Assert.Greater(mesh.bounds.max.y, top);
                 Assert.Less(mesh.bounds.max.y, top + 0.1f);
             }

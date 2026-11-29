@@ -2,6 +2,7 @@ using System;
 
 namespace Polis.Sim.Grids
 {
+    /// <summary>Steps, step lengths and reversals of the eight compass directions.</summary>
     internal static class CompassDirectionExtensions
     {
         private const int DirectionCount = 8;

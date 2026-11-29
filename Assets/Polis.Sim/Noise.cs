@@ -1,10 +1,11 @@
-namespace Polis.Sim.Terrain
+namespace Polis.Sim
 {
     /// <summary>Seeded, stateless 2D value noise with fractal (fBm) layering. Output is in [0, 1].</summary>
     internal sealed class Noise
     {
         private readonly ulong _seed;
 
+        /// <summary>Noise for the given seed: the same seed gives the same values everywhere, and different seeds unrelated ones.</summary>
         public Noise(ulong seed)
         {
             _seed = seed;
@@ -18,10 +19,10 @@ namespace Polis.Sim.Terrain
             float tx = Smooth(x - x0);
             float ty = Smooth(y - y0);
 
-            float a = Lattice(x0, y0);
-            float b = Lattice(x0 + 1, y0);
-            float c = Lattice(x0, y0 + 1);
-            float d = Lattice(x0 + 1, y0 + 1);
+            float a = AtPoint(x0, y0);
+            float b = AtPoint(x0 + 1, y0);
+            float c = AtPoint(x0, y0 + 1);
+            float d = AtPoint(x0 + 1, y0 + 1);
 
             float top = a + (b - a) * tx;
             float bottom = c + (d - c) * tx;
@@ -53,7 +54,11 @@ namespace Polis.Sim.Terrain
             return total > 0f ? sum / total : 0f;
         }
 
-        private float Lattice(int ix, int iy)
+        /// <summary>
+        /// A value in [0, 1) at the lattice point (ix, iy), independent of every other point's: the same for the same seed
+        /// and point, and spread evenly over [0, 1). Value interpolates between these.
+        /// </summary>
+        public float AtPoint(int ix, int iy)
         {
             ulong h = _seed;
             h ^= (ulong)(uint)ix * 0x9E3779B97F4A7C15UL;

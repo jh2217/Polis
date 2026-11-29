@@ -13,9 +13,10 @@ namespace Polis.Sim.Terrain
         // Keeps the flatness field independent of the elevation noise while sharing the same seed.
         private const ulong FlatnessSeedSalt = 0xA24BAED4963EE407UL;
 
+        /// <summary>What Generate produces.</summary>
         public readonly struct Result
         {
-            /// <summary>Elevation at every vertex in metres above the lowest possible ground, from 0 up to MaxElevation.</summary>
+            /// <summary>Elevation at every vertex in metres above sea level, from the lowest elevation given up to it plus Relief.</summary>
             public readonly FloatMap Elevation;
             /// <summary>The flatness field in [0, 1] at every vertex, before FlatnessStrength is applied.</summary>
             public readonly FloatMap Flatness;
@@ -30,9 +31,10 @@ namespace Polis.Sim.Terrain
             }
         }
 
-        /// <param name="size">Map size in cells; values are generated for every vertex, so (X + 1) by (Y + 1) of them.</param>
-        /// <param name="scale">The real size of a cell and a height step, which turns the settings' metres into cells.</param>
-        public static Result Generate(MapSize size, SimRng rng, ElevationSettings settings, GridScale scale)
+        /// <param name="size">Map size in tiles; values are generated for every vertex, so (X + 1) by (Y + 1) of them.</param>
+        /// <param name="scale">The real size of a tile and a height step, which turns the settings' metres into tiles.</param>
+        /// <param name="lowestElevation">The elevation of the lowest possible ground, in metres above sea level.</param>
+        public static Result Generate(MapSize size, SimRng rng, ElevationSettings settings, float lowestElevation, GridScale scale)
         {
             settings = settings.Validated();
             ulong seed = settings.UseSeed ? settings.Seed : rng.NextULong();
@@ -40,11 +42,11 @@ namespace Polis.Sim.Terrain
             var flatnessNoise = new Noise(seed ^ FlatnessSeedSalt);
             var map = new FloatMap(size);
             var flatnessMap = new FloatMap(size);
-            // Noise cycles per vertex: vertices are a cell apart, so a feature of the given size spans size / MetersPerCell of them.
-            float elevationFrequency = scale.MetersPerCell / settings.HillSpacing;
-            float flatnessFrequency = scale.MetersPerCell / settings.PlainSize;
+            // Noise cycles per vertex: vertices are a tile apart, so a feature of the given size spans size / MetersPerTile of them.
+            float elevationFrequency = scale.MetersPerTile / settings.HillSpacing;
+            float flatnessFrequency = scale.MetersPerTile / settings.PlainSize;
             // At least one height step, so that some ground rises above the rest once rounded to steps.
-            float maxElevation = Math.Max(settings.MaxElevation, scale.MetersPerHeightStep);
+            float relief = Math.Max(settings.Relief, scale.MetersPerHeightStep);
 
             for (int y = 0; y < map.VertexSize.Y; y++)
             for (int x = 0; x < map.VertexSize.X; x++)
@@ -55,7 +57,7 @@ namespace Polis.Sim.Terrain
                 float n = elevationNoise.Fbm(x * elevationFrequency, y * elevationFrequency, settings.Octaves,
                     settings.Lacunarity, settings.Persistence, settings.FlatnessFromOctave, detailScale);
                 float smooth = (float)Math.Pow(n, settings.Redistribution);
-                map[x, y] = smooth * maxElevation;
+                map[x, y] = lowestElevation + smooth * relief;
             }
             return new Result(map, flatnessMap, seed);
         }

@@ -11,6 +11,7 @@ namespace Polis.Sim.Climate
     /// </summary>
     internal static class PrecipitationGenerator
     {
+        /// <summary>What Generate produces.</summary>
         public readonly struct Result
         {
             /// <summary>Precipitation at each vertex, in mm per year.</summary>
@@ -42,10 +43,8 @@ namespace Polis.Sim.Climate
             return new Result(precipitation, ClimateIndex.PrecipitationIndexOf(precipitation), surfaceHumidity);
         }
 
-        /// <summary>
-        /// The relative humidity of the region's air over ground at the given temperature: the air holds the water of
-        /// AirHumidity at sea-level temperature, and colder ground can hold less of it.
-        /// </summary>
+        // The relative humidity of the region's air over ground at the given temperature: the air holds the water of
+        // AirHumidity at sea-level temperature, and colder ground can hold less of it.
         private static float SurfaceHumidityAt(float groundTemperature, ClimateSettings climate)
         {
             // What air at sea-level temperature can hold, relative to what air at the ground's temperature can hold.

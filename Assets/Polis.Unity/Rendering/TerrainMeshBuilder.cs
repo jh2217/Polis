@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Polis.Sim;
+using Polis.Sim.City;
 using Polis.Sim.Grids;
-using Polis.Sim.Terrain;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -11,36 +11,35 @@ namespace Polis.Unity.Rendering
     /// <summary>
     /// Builds the terrain mesh from vertex heights. Each tile's top is the surface of its four corners
     /// (see TileShape); where a tile and its neighbor disagree about the height of a shared edge, a vertical
-    /// cliff wall joins them. 1 height unit = TileShape.HeightUnitInTileWidths world units; tiles are 1 unit wide.
+    /// cliff wall joins them. 1 height step = TileShape.HeightStepInTileWidths world units; tiles are 1 unit wide.
     /// </summary>
     public static class TerrainMeshBuilder
     {
+        /// <summary>The terrain mesh of the map, in world units (see TerrainSpace).</summary>
         public static Mesh Build(HeightMap map)
         {
-            int tw = map.Size.X;
-            int th = map.Size.Y;
+            var tiles = map.Size;
+            int tw = tiles.X;
+            int th = tiles.Y;
 
-            var shapes = new TileShape[tw * th];
-            for (int ty = 0; ty < th; ty++)
-            for (int tx = 0; tx < tw; tx++)
-                shapes[ty * tw + tx] = TileShape.Of(map, tx, ty);
+            var shapes = TileShape.AllOf(map);
 
             var b = new Builder(map.VertexSize);
             for (int ty = 0; ty < th; ty++)
             for (int tx = 0; tx < tw; tx++)
             {
-                var s = shapes[ty * tw + tx];
+                var s = shapes[tiles.Index(tx, ty)];
                 b.AddTop(tx, ty, s);
 
                 // Walls on the +x and +y edges only, so each shared edge is handled once.
                 if (tx + 1 < tw)
                 {
-                    var n = shapes[ty * tw + tx + 1];
+                    var n = shapes[tiles.Index(tx + 1, ty)];
                     b.AddWall(tx + 1, ty, tx + 1, ty + 1, s.H10, s.H11, n.H00, n.H01, Vector3.right);
                 }
                 if (ty + 1 < th)
                 {
-                    var n = shapes[(ty + 1) * tw + tx];
+                    var n = shapes[tiles.Index(tx, ty + 1)];
                     b.AddWall(tx, ty + 1, tx + 1, ty + 1, s.H01, s.H11, n.H00, n.H10, Vector3.forward);
                 }
             }
@@ -100,11 +99,11 @@ namespace Polis.Unity.Rendering
             }
 
             private (Vector3 position, Vector2 uv) Vertex(int vx, int vy, int height) => (
-                new Vector3(vx, height * TileShape.HeightUnitInTileWidths, vy),
+                TerrainSpace.Position(vx, vy, height),
                 // Center of this vertex's pixel in the heatmap texture, which has one pixel per vertex.
                 new Vector2((vx + 0.5f) / _vertexSize.X, (vy + 0.5f) / _vertexSize.Y));
 
-            /// <summary>Adds a quad given in perimeter order, as two triangles wound to face `facing`.</summary>
+            // Adds a quad given in perimeter order, as two triangles wound to face facing.
             private void AddQuad(Vector3 facing, bool diagonal02,
                 (Vector3 position, Vector2 uv) q0, (Vector3 position, Vector2 uv) q1,
                 (Vector3 position, Vector2 uv) q2, (Vector3 position, Vector2 uv) q3)

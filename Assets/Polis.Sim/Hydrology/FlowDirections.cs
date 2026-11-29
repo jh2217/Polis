@@ -15,7 +15,7 @@ namespace Polis.Sim.Hydrology
         /// <summary>Vertex-grid dimensions: one more than Size in each direction.</summary>
         public readonly MapSize VertexSize;
 
-        // One byte per vertex: the CompassDirection, or LeavesMap.
+        // One byte per vertex: the CardinalDirection, or LeavesMap.
         private readonly sbyte[] _data;
 
         /// <summary>A grid where water leaves the map from every vertex until directions are set.</summary>
@@ -27,17 +27,19 @@ namespace Polis.Sim.Hydrology
             for (int i = 0; i < _data.Length; i++) _data[i] = LeavesMap;
         }
 
-        public int Index(int vx, int vy) => vy * VertexSize.X + vx;
+        /// <summary>The position of vertex (vx, vy) in the grid's row-by-row layout, as in HeightMap.</summary>
+        public int Index(int vx, int vy) => VertexSize.Index(vx, vy);
 
-        public bool InBounds(int vx, int vy) => vx >= 0 && vy >= 0 && vx < VertexSize.X && vy < VertexSize.Y;
+        /// <summary>Whether (vx, vy) is a vertex of the grid.</summary>
+        public bool InBounds(int vx, int vy) => VertexSize.Contains(vx, vy);
 
         /// <summary>The direction water flows from the vertex, or null where it leaves the map.</summary>
-        public CompassDirection? this[int vx, int vy]
+        public CardinalDirection? this[int vx, int vy]
         {
             get
             {
                 sbyte value = _data[Index(vx, vy)];
-                return value == LeavesMap ? (CompassDirection?)null : (CompassDirection)value;
+                return value == LeavesMap ? (CardinalDirection?)null : (CardinalDirection)value;
             }
             set => _data[Index(vx, vy)] = value.HasValue ? (sbyte)value.Value : LeavesMap;
         }

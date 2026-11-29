@@ -11,12 +11,7 @@ namespace Polis.Sim.Grids
         /// </summary>
         public static FloatMap Blurred(this FloatMap source, int radius)
         {
-            if (radius <= 0)
-            {
-                var copy = new FloatMap(source.Size);
-                Array.Copy(source.Data, copy.Data, source.Data.Length);
-                return copy;
-            }
+            if (radius <= 0) return source.Copy();
             return BoxBlur(BoxBlur(source, radius), radius);
         }
 

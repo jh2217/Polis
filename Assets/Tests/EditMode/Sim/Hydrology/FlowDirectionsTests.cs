@@ -36,7 +36,7 @@ namespace Polis.Sim.Tests.Hydrology
         {
             var flow = new FlowDirections(new MapSize(3, 3));
 
-            foreach (CompassDirection direction in Enum.GetValues(typeof(CompassDirection)))
+            foreach (CardinalDirection direction in Enum.GetValues(typeof(CardinalDirection)))
             {
                 flow[1, 2] = direction;
                 Assert.AreEqual(direction, flow[1, 2]);
@@ -50,7 +50,7 @@ namespace Polis.Sim.Tests.Hydrology
         {
             var flow = new FlowDirections(new MapSize(3, 3));
 
-            flow[1, 2] = CompassDirection.North;
+            flow[1, 2] = CardinalDirection.North;
 
             Assert.IsNull(flow[2, 1]);
             Assert.IsNull(flow[2, 2]);
@@ -62,10 +62,10 @@ namespace Polis.Sim.Tests.Hydrology
         {
             var flow = new FlowDirections(new MapSize(3, 3));
 
-            flow[1, 1] = CompassDirection.North;
+            flow[1, 1] = CardinalDirection.North;
             Assert.AreEqual((1, 2), flow.Downstream(1, 1));
-            flow[1, 1] = CompassDirection.SouthWest;
-            Assert.AreEqual((0, 0), flow.Downstream(1, 1));
+            flow[1, 1] = CardinalDirection.West;
+            Assert.AreEqual((0, 1), flow.Downstream(1, 1));
         }
 
         [Test]

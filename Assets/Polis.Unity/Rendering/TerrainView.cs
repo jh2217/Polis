@@ -1,6 +1,8 @@
 using Polis.Sim;
+using Polis.Sim.City;
 using Polis.Sim.Grids;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Polis.Unity.Rendering
 {
@@ -11,6 +13,19 @@ namespace Polis.Unity.Rendering
     [RequireComponent(typeof(MapHost))]
     public sealed class TerrainView : MonoBehaviour
     {
+        /// <summary>The field the terrain is colored by.</summary>
+        public enum DebugField
+        {
+            Elevation,
+            Flatness,
+            Temperature,
+            Precipitation,
+            SurfaceHumidity,
+            Depressions,
+            Discharge,
+            Streams,
+        }
+
         [Tooltip("Which field colors the terrain. Changing it recolors the current map without regenerating.")]
         [SerializeField] private DebugField shownField = DebugField.Elevation;
         [Tooltip("Elevation colors: low = lowest ground, high = highest.")]
@@ -33,45 +48,19 @@ namespace Polis.Unity.Rendering
         [SerializeField] private Ramp dischargeColors = new Ramp(new Color(0.85f, 0.82f, 0.72f), new Color(0.35f, 0.65f, 0.85f), new Color(0.05f, 0.15f, 0.55f));
         [Tooltip("Discharge in cubic metres per second shown as the lowest and highest discharge color, on a logarithmic scale.")]
         [SerializeField] private Vector2 dischargeRange = new Vector2(1e-6f, 1f);
-        [Tooltip("River colors: low = no stream, high = the widest river within the range below.")]
-        [SerializeField] private Ramp riverColors = new Ramp(new Color(0.85f, 0.82f, 0.72f), new Color(0.3f, 0.6f, 0.9f), new Color(0.05f, 0.15f, 0.55f));
-        [Tooltip("River width in metres shown as the lowest and highest river color.")]
-        [SerializeField] private Vector2 riverWidthRange = new Vector2(0f, 2f);
+        [Tooltip("Stream colors: low = no stream, high = the widest stream within the range below.")]
+        [FormerlySerializedAs("riverColors")]
+        [SerializeField] private Ramp streamColors = new Ramp(new Color(0.85f, 0.82f, 0.72f), new Color(0.3f, 0.6f, 0.9f), new Color(0.05f, 0.15f, 0.55f));
+        [Tooltip("Stream width in metres shown as the lowest and highest stream color.")]
+        [FormerlySerializedAs("riverWidthRange")]
+        [SerializeField] private Vector2 streamWidthRange = new Vector2(0f, 2f);
         [Tooltip("Surface humidity colors: low = dry air at ground level, high = saturated (fog).")]
         [SerializeField] private Ramp surfaceHumidityColors = new Ramp(new Color(0.9f, 0.75f, 0.45f), new Color(0.55f, 0.8f, 0.7f), new Color(0.85f, 0.9f, 1f));
         [Tooltip("Outline every tile on the terrain. Toggle at runtime from the inspector.")]
         [SerializeField] private bool showGrid = true;
 
-        /// <summary>The three colors a field's values are mapped onto, from lowest to highest.</summary>
-        [System.Serializable]
-        private struct Ramp
-        {
-            public Color Low;
-            public Color Mid;
-            public Color High;
-
-            public Ramp(Color low, Color mid, Color high)
-            {
-                Low = low;
-                Mid = mid;
-                High = high;
-            }
-        }
-
-        public enum DebugField
-        {
-            Elevation,
-            Flatness,
-            Temperature,
-            Precipitation,
-            SurfaceHumidity,
-            Depressions,
-            Discharge,
-            Rivers,
-        }
-
         private MapHost _host;
-        private MapState _state;
+        private CityMapState _state;
         private MeshFilter _meshFilter;
         private Material _material;
         private MeshFilter _gridFilter;
@@ -94,7 +83,7 @@ namespace Polis.Unity.Rendering
             ApplyFieldTexture();
         }
 
-        private void Rebuild(MapState state)
+        private void Rebuild(CityMapState state)
         {
             _state = state;
             EnsureTerrainObject();
@@ -140,14 +129,14 @@ namespace Polis.Unity.Rendering
                 case DebugField.Discharge:
                     return Heatmap.ToTexture(Log10(_state.Discharge), Log10Of(dischargeRange.x), Log10Of(dischargeRange.y),
                         dischargeColors.Low, dischargeColors.Mid, dischargeColors.High);
-                case DebugField.Rivers:
-                    return Heatmap.ToTexture(_state.RiverWidth, riverWidthRange.x, riverWidthRange.y, riverColors.Low, riverColors.Mid, riverColors.High);
+                case DebugField.Streams:
+                    return Heatmap.ToTexture(_state.StreamWidth, streamWidthRange.x, streamWidthRange.y, streamColors.Low, streamColors.Mid, streamColors.High);
                 default:
                     return Heatmap.ToTexture(_state.Heights, _state.MaxHeight, elevationColors.Low, elevationColors.Mid, elevationColors.High);
             }
         }
 
-        /// <summary>How far each vertex lies below the level its depression fills to, in height steps; 0 where the ground drains.</summary>
+        // How far each vertex lies below the level its depression fills to, in height steps; 0 where the ground drains.
         private FloatMap DepressionDepth()
         {
             var depth = new FloatMap(_state.Size);
@@ -193,6 +182,22 @@ namespace Polis.Unity.Rendering
         {
             if (Application.isPlaying) Destroy(o);
             else DestroyImmediate(o);
+        }
+
+        // The three colors a field's values are mapped onto, from lowest to highest.
+        [System.Serializable]
+        private struct Ramp
+        {
+            public Color Low;
+            public Color Mid;
+            public Color High;
+
+            public Ramp(Color low, Color mid, Color high)
+            {
+                Low = low;
+                Mid = mid;
+                High = high;
+            }
         }
     }
 }

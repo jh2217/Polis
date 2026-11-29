@@ -17,14 +17,8 @@ namespace Polis.Unity.Rendering
         }
 
         /// <summary>Colors each vertex by height / maxHeight; see the FloatMap overload for the texture layout.</summary>
-        public static Texture2D ToTexture(HeightMap map, int maxHeight, Color low, Color mid, Color high)
-        {
-            float inv = maxHeight > 0 ? 1f / maxHeight : 0f;
-            var field = new FloatMap(map.Size);
-            for (int i = 0; i < map.Data.Length; i++)
-                field.Data[i] = map.Data[i] * inv;
-            return ToTexture(field, low, mid, high);
-        }
+        public static Texture2D ToTexture(HeightMap map, int maxHeight, Color low, Color mid, Color high) =>
+            ToTexture(map.ToFloatMap(), 0f, maxHeight, low, mid, high);
 
         /// <summary>Colors each vertex by where its value falls between min (low) and max (high); see the other FloatMap overload for the texture layout.</summary>
         public static Texture2D ToTexture(FloatMap field, float min, float max, Color low, Color mid, Color high)

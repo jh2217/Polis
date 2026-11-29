@@ -1,4 +1,5 @@
 using Polis.Sim;
+using Polis.Sim.City;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -12,6 +13,7 @@ namespace Polis.Unity.CameraControl
     [RequireComponent(typeof(Camera))]
     public sealed class CameraRig : MonoBehaviour
     {
+        /// <summary>How many directions the view snaps to as it rotates.</summary>
         public const int ViewDirections = 8;
 
         [SerializeField] private CameraControls controls = new CameraControls();
@@ -84,7 +86,7 @@ namespace Polis.Unity.CameraControl
             if (mapHost != null) mapHost.Changed -= OnMapChanged;
         }
 
-        private void OnMapChanged(MapState state) => Frame(mapHost.BoundsOf(state));
+        private void OnMapChanged(CityMapState state) => Frame(mapHost.BoundsOf(state));
 
         private void Update()
         {

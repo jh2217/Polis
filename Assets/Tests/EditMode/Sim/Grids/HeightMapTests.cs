@@ -68,5 +68,20 @@ namespace Polis.Sim.Tests.Grids
 
             Assert.AreEqual(0, m[1, 1]);
         }
+
+        [Test]
+        public void Copy_HasTheSameHeights_InItsOwnArray()
+        {
+            var map = new HeightMap(3, 2);
+            for (int i = 0; i < map.Data.Length; i++) map.Data[i] = i;
+
+            var copy = map.Copy();
+            copy[1, 1] = -1;
+
+            Assert.AreEqual(map.Size, copy.Size);
+            Assert.AreNotEqual(-1, map[1, 1]);
+            copy[1, 1] = map[1, 1];
+            CollectionAssert.AreEqual(map.Data, copy.Data);
+        }
     }
 }

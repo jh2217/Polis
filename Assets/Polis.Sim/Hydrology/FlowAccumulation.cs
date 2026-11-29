@@ -5,7 +5,8 @@ namespace Polis.Sim.Hydrology
 {
     /// <summary>
     /// Adds up what drains through each vertex: its own share plus everything upstream of it, following the flow
-    /// directions. Used for discharge, the water a stream carries, which marks where streams and rivers run.
+    /// directions. Used for discharge, the water a stream carries, which marks where streams and rivers run: each
+    /// vertex's own share is its land's runoff, plus a major river's inflow where it enters the map.
     ///
     /// Vertices are processed in topological order (every vertex after all those flowing into it), which takes linear
     /// time and no recursion however long the rivers are.
@@ -16,17 +17,17 @@ namespace Polis.Sim.Hydrology
         private const float MetersPerMillimeter = 0.001f;
 
         /// <summary>
-        /// The water flowing through every vertex, in cubic metres per second, from the runoff of all the land that
-        /// drains through it. Each vertex stands for one cell of land.
+        /// The water each vertex's own land sends downstream, in cubic metres per second: its runoff over one tile of
+        /// land. Accumulated turns it into the discharge through every vertex.
         /// </summary>
-        /// <param name="runoff">Runoff at every vertex in mm per year (see Runoff), with the same vertex layout as flow.</param>
-        public static FloatMap Discharge(FlowDirections flow, FloatMap runoff, GridScale scale)
+        /// <param name="runoff">Runoff at every vertex in mm per year (see Runoff).</param>
+        public static FloatMap LocalDischarge(FloatMap runoff, GridScale scale)
         {
-            float cellArea = scale.MetersPerCell * scale.MetersPerCell;
+            float tileArea = scale.MetersPerTile * scale.MetersPerTile;
             var local = new FloatMap(runoff.Size);
             for (int i = 0; i < local.Data.Length; i++)
-                local.Data[i] = runoff.Data[i] * MetersPerMillimeter * cellArea / SecondsPerYear;
-            return Accumulated(flow, local);
+                local.Data[i] = runoff.Data[i] * MetersPerMillimeter * tileArea / SecondsPerYear;
+            return local;
         }
 
         /// <summary>Every vertex's own value plus the values of all the vertices upstream of it.</summary>
