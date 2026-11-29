@@ -96,10 +96,10 @@ Rivers and streams are discharge flowing along the static drainage network (3.2)
   Each tick, its volume gains the discharge flowing into it and loses evaporation from its surface (the open-water rate times its current area) and any release through a gate. Its level follows from the curve. Once the level reaches the spill level, the excess flows out at the spill point into the network. Until then nothing passes downstream, so a new reservoir starves the river below it while it fills. Smaller hollows inside a larger one share its single level, a simplification.
 - **Water depth at every vertex,** for gameplay and rendering:
   - in a water body, its level minus the ground;
-  - on a stream or river, a depth and width that grow with discharge (a rating curve, like the stream width in 3.2);
+  - on a stream or river, a depth that grows with discharge (a rating curve: about 0.3 m × Q^0.4, so 1 m at 20 m³/s, matching the stream width in 3.2 to a flow speed typical of real rivers), shared across the stream's width on its channel's floor;
   - elsewhere, dry.
   Gameplay that works per tile (flooding, buildings, farms, wells) reads a tile's water from its four corners through one shared helper, for example the corners' mean depth, or flooded where any corner is wet.
-- **Floods:** when discharge exceeds what the channel holds, the river's level from its rating curve rises above the floodplain. The flood covers the ground below that level that is connected to the channel.
+- **Floods:** when discharge exceeds what the channel holds, the river's level from its rating curve rises above the floodplain. The flood covers the ground below that level that is connected to the channel. At its usual discharge the major river stays below its banks (about 1 m deep in a channel one 2 m step deep), so floods come with the flood events of build step 57.
 - **Changes:** when the ground or the links change (a dam, a canal, terraforming, 3.5), flow directions, water bodies and accumulation are recomputed. The whole map takes milliseconds, so recompute all of it; limit it to the area downstream of the change only if profiling asks.
 - **What this model does not do:** water has no travel time or momentum. There is no flood wave running down the valley, no dam-break surge, and no water spreading over land outside channels and water bodies.
 - **Optional upgrade:** a dynamic shallow-water simulation (a flow rate per link with inertia and bed friction, as in the local inertial scheme of Bates et al. 2010), run only around a flood or dam break while it lasts.
@@ -213,7 +213,7 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 20. Water bodies: every closed hollow from pit filling, with its vertices, spill point and curve from volume to level.
 21. Network discharge: each tick's sources accumulated along the flow directions; water bodies take in what reaches them and pass on only what spills.
 22. Water tick: a fixed span of game time. Water bodies gain their inflow, lose open-water evaporation and spill the excess.
-23. Water depth at every vertex: water bodies from their level; streams and rivers from discharge (rating curve); floods where discharge exceeds the channel.
+23. Water depth at every vertex: water bodies from their level; streams and rivers from discharge (rating curve), across their width.
 24. Initial state: rivers at their generated discharge.
     - Closed hollows start at their balance level: where what flows in (the catchment's runoff, upstream bodies' overflow, and rain on the lake) equals open-water evaporation from the lake's surface, capped at the spill level. Work the bodies out from upstream to downstream, so an upper lake's overflow counts toward the one below. In wet climates nearly every hollow starts full and overflowing; in dry ones, terminal lakes and dry basins appear. Starting empty would take years of game time: on the scene's map, the larger lakes need 5 to 27 years to fill.
 25. Recompute after changes to the ground or the links: flow directions, water bodies and accumulation for the whole map.
@@ -270,7 +270,7 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 54. Pollution field and coverage-radius treatment building.
 55. Pollution carried down the surface water network, mixed in water bodies, and through groundwater.
 56. Health effects from contaminated water.
-57. Drought and flood events through rainfall modifiers, which scale each tick's runoff; floods spread as in 3.3.
+57. Drought and flood events through rainfall modifiers, which scale each tick's runoff; floods where discharge exceeds the channel, spreading as in 3.3.
 
 ### Phase 9: Shipping the MVP
 58. Time controls and tick rates (surface water and economy about hourly, groundwater daily).

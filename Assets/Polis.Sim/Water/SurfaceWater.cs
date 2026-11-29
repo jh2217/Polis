@@ -18,6 +18,8 @@ namespace Polis.Sim.Water
         /// </summary>
         public const float TickSeconds = 3600f;
 
+        private readonly HeightMap _ground;
+        private readonly GridScale _scale;
         private readonly int _vertexCount;
         // The node each node passes its water to, or -1 off the map: one node per vertex, then one per body.
         private readonly int[] _downstream;
@@ -55,7 +57,7 @@ namespace Polis.Sim.Water
             }
         }
 
-        /// <summary>Every body empty, and nothing flowing until the first Tick.</summary>
+        /// <summary>Every body empty, and nothing flowing until the first Tick (or StartAtBalance).</summary>
         /// <param name="ground">The ground's heights, in height steps.</param>
         /// <param name="filled">The ground with every depression filled (PitFilling), the same size.</param>
         /// <param name="flow">The flow directions over the filled heights (FlowDirectionGenerator).</param>
@@ -72,6 +74,8 @@ namespace Polis.Sim.Water
                 throw new ArgumentException("The ground and the source maps are different sizes.");
 
             Bodies = WaterBodies.Find(ground, filled, flow, scale);
+            _ground = ground;
+            _scale = scale;
             _vertexCount = ground.Data.Length;
             int bodyCount = Bodies.All.Count;
 
@@ -137,7 +141,57 @@ namespace Polis.Sim.Water
         /// volume changes by that over the tick, never below 0, and what exceeds its capacity flows on from its spill
         /// vertex. Water reaching a vertex that flows off the map leaves it (OutflowLastTick).
         /// </summary>
-        public void Tick()
+        public void Tick() => Route(TickBody);
+
+        /// <summary>
+        /// Puts every body at its balance level, where what reaches it equals what its surface loses, as if the
+        /// water had run long enough to settle: full and spilling where even a full body takes in more than it loses,
+        /// lower where the lake can spread until evaporation from its surface matches its inflow, and empty where even
+        /// one tile of water loses more than reaches it. Bodies are settled from upstream down, so an upper body's
+        /// overflow counts toward the one below. Discharge and OutflowLastTick then show that settled state.
+        /// </summary>
+        public void StartAtBalance() => Route(BalanceBody);
+
+        /// <summary>
+        /// The depth of the water at every vertex in metres, from the current state; 0 where the ground is dry.
+        /// In a body, its level less the ground. On a stream (at least StreamChannel.MinDischarge), the depth for its
+        /// discharge (StreamChannel), shared with the vertices across its width on the same height step,
+        /// its channel's floor. Where both give water, the deeper.
+        /// </summary>
+        public FloatMap Depth()
+        {
+            var depth = new FloatMap(_ground.Size);
+            var vertices = _ground.VertexSize;
+            foreach (var body in Bodies.All)
+            {
+                float level = LevelOf(body);
+                foreach (var (x, y) in body.Vertices)
+                    depth[x, y] = Math.Max(0f, level - _ground[x, y] * _scale.MetersPerHeightStep);
+            }
+
+            for (int y = 0; y < vertices.Y; y++)
+            for (int x = 0; x < vertices.X; x++)
+            {
+                float discharge = Discharge[x, y];
+                float streamDepth = StreamChannel.DepthAt(discharge);
+                if (streamDepth <= 0f) continue;
+                // Half the stream's width, in tiles: the vertices it covers either side of its course.
+                float reach = StreamChannel.WidthAt(discharge) / 2f / _scale.MetersPerTile;
+                int r = (int)reach;
+                for (int dy = -r; dy <= r; dy++)
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    int nx = x + dx, ny = y + dy;
+                    if (dx * dx + dy * dy > reach * reach || !vertices.Contains(nx, ny) || _ground[nx, ny] != _ground[x, y]) continue;
+                    if (streamDepth > depth[nx, ny]) depth[nx, ny] = streamDepth;
+                }
+            }
+            return depth;
+        }
+
+        // Passes each tick's water down the network in drainage order, handing what reaches each body to `body`,
+        // which returns what the body passes on, in m3/s.
+        private void Route(Func<WaterBody, float, float> body)
         {
             Array.Copy(_sources, _reaching, _vertexCount);
             Array.Clear(_reaching, _vertexCount, _reaching.Length - _vertexCount);
@@ -153,7 +207,7 @@ namespace Polis.Sim.Water
                 }
                 else
                 {
-                    passing = TickBody(Bodies.All[node - _vertexCount], _reaching[node]);
+                    passing = body(Bodies.All[node - _vertexCount], _reaching[node]);
                 }
 
                 int next = _downstream[node];
@@ -178,6 +232,27 @@ namespace Polis.Sim.Water
             _volume[id] = volume;
             _spill[id] = spill;
             return spill;
+        }
+
+        // Settles the body at its balance level for what reaches it; returns what it spills, in m3/s.
+        private float BalanceBody(WaterBody body, float reaching)
+        {
+            int id = body.Id;
+            var change = _submergedChange[id];
+            // Net inflow only changes as the lake spreads over another vertex. With k vertices under water, it gains
+            // reaching + change[k]: the level rises until the first k at which that is no longer positive, and stops at
+            // the ground of the k-th vertex, the one it would have to cover.
+            for (int k = 1; k <= body.Vertices.Count; k++)
+            {
+                if (reaching + change[k] > 0) continue;
+                var (x, y) = body.Vertices[k - 1];
+                _volume[id] = body.VolumeAt(_ground[x, y] * _scale.MetersPerHeightStep);
+                _spill[id] = 0f;
+                return 0f;
+            }
+            _volume[id] = body.Capacity;
+            _spill[id] = (float)(reaching + change[body.Vertices.Count]);
+            return _spill[id];
         }
     }
 }

@@ -261,6 +261,165 @@ namespace Polis.Sim.Tests.Water
             }
         }
 
+        // Open-water evaporation at 15 C (843.75 mm a year) off one 10 m tile, in m3/s.
+        private const double EvaporationPerTile = 0.84375 * 100 / SecondsPerYear;
+
+        // Level ground 3 steps high with a stepped hollow: grounds of 0, 2, 2 and 4 m, filling to 6 m (1600 m3).
+        private static HeightMap SteppedHollow()
+        {
+            var ground = GridFixtures.Level(6, 3);
+            ground[2, 2] = 0;
+            ground[3, 2] = 1;
+            ground[2, 3] = 1;
+            ground[3, 3] = 2;
+            return ground;
+        }
+
+        [Test]
+        public void StartAtBalance_ABodyTakingInMoreThanItCouldLose_StartsFullAndSpilling()
+        {
+            var ground = Hollows(8, (4, 4));
+            var water = FlowingEast(ground, Source(ground.Size, 2, 4, 0.01f), rain: 0f, temperature: 15f);
+            var body = water.Bodies.All[0];
+
+            water.StartAtBalance();
+
+            Assert.AreEqual(body.Capacity, water.VolumeOf(body));
+            Assert.AreEqual(0.01 - EvaporationPerTile, water.SpillOf(body), 1e-8);
+            Assert.AreEqual(water.SpillOf(body), water.OutflowLastTick, 1e-8f);
+            water.Tick();
+            Assert.AreEqual(body.Capacity, water.VolumeOf(body), 1e-9);
+            Assert.AreEqual(0.01 - EvaporationPerTile, water.SpillOf(body), 1e-8);
+        }
+
+        [Test]
+        public void StartAtBalance_ALakeSpreadsUntilItsSurfaceLosesWhatReachesIt_AndStaysThere()
+        {
+            // Enough inflow for two and a half tiles of evaporation: the lake covers the vertex at 0 m and stops where
+            // it would have to cover the two at 2 m as well, at 2 m.
+            var ground = SteppedHollow();
+            var water = FlowingEast(ground, Source(ground.Size, 0, 2, (float)(2.5 * EvaporationPerTile)), rain: 0f, temperature: 15f);
+            var body = water.Bodies.All[0];
+
+            water.StartAtBalance();
+
+            Assert.AreEqual(2f, water.LevelOf(body), 1e-5f);
+            Assert.AreEqual(200.0, water.VolumeOf(body), 1e-6);
+            Assert.AreEqual(0f, water.SpillOf(body));
+            Assert.AreEqual(0f, water.OutflowLastTick);
+            for (int tick = 0; tick < 24 * 365; tick++) water.Tick();
+            Assert.AreEqual(2f, water.LevelOf(body), 0.01f);
+        }
+
+        [Test]
+        public void StartAtBalance_ABodyLosingMoreThanReachesIt_StartsEmpty()
+        {
+            var ground = SteppedHollow();
+            var water = FlowingEast(ground, Source(ground.Size, 0, 2, (float)(0.5 * EvaporationPerTile)), rain: 0f, temperature: 15f);
+            var body = water.Bodies.All[0];
+
+            water.StartAtBalance();
+
+            Assert.AreEqual(0.0, water.VolumeOf(body));
+            Assert.AreEqual(0f, water.LevelOf(body));
+        }
+
+        [Test]
+        public void StartAtBalance_AnUpperBodysOverflow_CountsTowardTheOneBelow()
+        {
+            var ground = Hollows(10, (3, 4), (6, 4));
+            var water = FlowingEast(ground, Source(ground.Size, 1, 4, 0.01f), rain: 0f, temperature: 15f);
+            var upper = water.Bodies.At(3, 4);
+            var lower = water.Bodies.At(6, 4);
+
+            water.StartAtBalance();
+
+            Assert.AreEqual(0.01 - EvaporationPerTile, water.SpillOf(upper), 1e-8);
+            Assert.AreEqual(0.01 - 2 * EvaporationPerTile, water.SpillOf(lower), 1e-8);
+            Assert.AreEqual(0.01 - 2 * EvaporationPerTile, water.OutflowLastTick, 1e-8);
+        }
+
+        [TestCase(1UL)]
+        [TestCase(6UL)]
+        public void StartAtBalance_OnRoughGround_IsASteadyState(ulong seed)
+        {
+            var ground = GridFixtures.Rough(16, seed);
+            var filled = PitFilling.Filled(ground);
+            var sources = new FloatMap(ground.Size);
+            var rng = new SimRng(seed);
+            for (int i = 0; i < sources.Data.Length; i++) sources.Data[i] = rng.NextInt(100) * 2e-7f;
+            var water = new SurfaceWater(ground, filled, FlowDirectionGenerator.Generate(filled), sources,
+                GridFixtures.Level(ground.Size, 400f), GridFixtures.Level(ground.Size, 20f), Scale);
+
+            water.StartAtBalance();
+            var levels = new float[water.Bodies.All.Count];
+            foreach (var body in water.Bodies.All) levels[body.Id] = water.LevelOf(body);
+            for (int tick = 0; tick < 24 * 30; tick++) water.Tick();
+
+            foreach (var body in water.Bodies.All)
+                Assert.AreEqual(levels[body.Id], water.LevelOf(body), 0.01f, $"body {body.Id}");
+        }
+
+        [Test]
+        public void Depth_InABody_IsItsLevelLessTheGround()
+        {
+            var ground = SteppedHollow();
+            var water = FlowingEast(ground, new FloatMap(ground.Size));
+            water.SetVolume(water.Bodies.All[0], 500);
+
+            var depth = water.Depth();
+
+            // 500 m3 stands 3 m up: over the grounds at 0, 2, 2 and 4 m.
+            Assert.AreEqual(3f, depth[2, 2], 1e-5f);
+            Assert.AreEqual(1f, depth[3, 2], 1e-5f);
+            Assert.AreEqual(1f, depth[2, 3], 1e-5f);
+            Assert.AreEqual(0f, depth[3, 3]);
+            Assert.AreEqual(0f, depth[1, 2]);
+        }
+
+        [Test]
+        public void Depth_OnAStream_IsItsDepthForItsDischarge_AcrossItsWidth_OnItsChannelsFloor()
+        {
+            // 20 m3/s along y = 4, about 22 m wide: it covers the vertices one tile either side, unless higher.
+            var ground = GridFixtures.Level(8, 1);
+            for (int x = 0; x <= 8; x++) ground[x, 5] = 2;
+            var water = FlowingEast(ground, Source(ground.Size, 0, 4, 20f));
+            water.Tick();
+
+            var depth = water.Depth();
+
+            for (int x = 0; x <= 8; x++)
+            {
+                Assert.AreEqual(StreamChannel.DepthAt(20f), depth[x, 4], 1e-6f, $"on the course at x = {x}");
+                Assert.AreEqual(StreamChannel.DepthAt(20f), depth[x, 3], 1e-6f, $"beside it at x = {x}");
+                Assert.AreEqual(0f, depth[x, 5], $"on the higher bank at x = {x}");
+                Assert.AreEqual(0f, depth[x, 2], $"beyond its width at x = {x}");
+            }
+        }
+
+        [Test]
+        public void Depth_TheSameRiverInMetres_OnTilesOfTwoSizes_CoversTheSameWidth()
+        {
+            // 100 m3/s is 50 m wide: 25 m either side of its course, on 10 m or 20 m tiles.
+            var fine = GridFixtures.Level(16, 1);
+            var coarse = GridFixtures.Level(8, 1);
+            var fineWater = FlowingEast(fine, Source(fine.Size, 0, 8, 100f), scale: new GridScale(10f, 2f));
+            var coarseWater = FlowingEast(coarse, Source(coarse.Size, 0, 4, 100f), scale: new GridScale(20f, 2f));
+            fineWater.Tick();
+            coarseWater.Tick();
+
+            var fineDepth = fineWater.Depth();
+            var coarseDepth = coarseWater.Depth();
+
+            // 80 m along the river, at 0, 20 and 40 m from its course.
+            Assert.AreEqual(fineDepth[8, 8], coarseDepth[4, 4]);
+            Assert.AreEqual(fineDepth[8, 10], coarseDepth[4, 5]);
+            Assert.AreEqual(fineDepth[8, 12], coarseDepth[4, 6]);
+            Assert.Greater(fineDepth[8, 10], 0f);
+            Assert.AreEqual(0f, fineDepth[8, 11]);
+            Assert.AreEqual(0f, coarseDepth[4, 6]);
+        }
+
         [Test]
         public void SetVolume_SetsTheLevel_AndRejectsMoreThanTheBodyHolds()
         {

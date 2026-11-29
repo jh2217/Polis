@@ -28,9 +28,9 @@ namespace Polis.Sim.City
 
             float inflow = settings.MajorRiver.Inflow;
             RiverPath majorRiver = null;
-            if (inflow >= StreamWidth.MinDischarge)
+            if (inflow >= StreamChannel.MinDischarge)
             {
-                float width = StreamWidth.At(inflow);
+                float width = StreamChannel.WidthAt(inflow);
                 majorRiver = RiverPath.Generate(elevation, hardness, settings.MajorRiver.EntrySide, settings.MajorRiver.ExitSide, width, terrain.Seed, CityScale.Grid);
                 elevation = ValleyCarving.Carved(elevation, majorRiver, width, siteElevation, CityScale.Grid);
             }
@@ -48,7 +48,7 @@ namespace Polis.Sim.City
             if (majorRiver != null) localDischarge[majorRiver.Entry.x, majorRiver.Entry.y] += inflow;
             var discharge = FlowAccumulation.Accumulated(flow, localDischarge);
 
-            return new CityMapState(heights, filledHeights, discharge, localDischarge, flow, StreamWidth.Of(discharge), terrain.Flatness, hardness, temperature.Temperature, temperature.TemperatureIndex, precipitation.Precipitation, precipitation.PrecipitationIndex, precipitation.SurfaceHumidity);
+            return new CityMapState(heights, filledHeights, discharge, localDischarge, flow, StreamChannel.WidthOf(discharge), terrain.Flatness, hardness, temperature.Temperature, temperature.TemperatureIndex, precipitation.Precipitation, precipitation.PrecipitationIndex, precipitation.SurfaceHumidity);
         }
     }
 }

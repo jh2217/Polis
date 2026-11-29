@@ -141,7 +141,7 @@ namespace Polis.Sim.City.Tests
         {
             var state = CityMapGenerator.Generate(new MapSize(24, 24), new SimRng(1), Seeded(8));
 
-            CollectionAssert.AreEqual(StreamWidth.Of(state.Discharge).Data, state.StreamWidth.Data);
+            CollectionAssert.AreEqual(StreamChannel.WidthOf(state.Discharge).Data, state.StreamWidth.Data);
         }
 
         [Test]
