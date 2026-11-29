@@ -44,11 +44,11 @@ namespace Polis.Sim.City
             var filledHeights = PitFilling.Filled(heights, majorRiver?.Vertices);
             var flow = FlowDirectionGenerator.Generate(filledHeights, majorRiver?.Vertices);
             var runoff = Runoff.Of(precipitation.Precipitation, temperature.Temperature);
-            var ownDischarge = FlowAccumulation.LocalDischarge(runoff, CityScale.Grid);
-            if (majorRiver != null) ownDischarge[majorRiver.Entry.x, majorRiver.Entry.y] += inflow;
-            var discharge = FlowAccumulation.Accumulated(flow, ownDischarge);
-            
-            return new CityMapState(heights, filledHeights, discharge, StreamWidth.Of(discharge), terrain.Flatness, hardness, temperature.Temperature, temperature.TemperatureIndex, precipitation.Precipitation, precipitation.PrecipitationIndex, precipitation.SurfaceHumidity);
+            var localDischarge = FlowAccumulation.LocalDischarge(runoff, CityScale.Grid);
+            if (majorRiver != null) localDischarge[majorRiver.Entry.x, majorRiver.Entry.y] += inflow;
+            var discharge = FlowAccumulation.Accumulated(flow, localDischarge);
+
+            return new CityMapState(heights, filledHeights, discharge, localDischarge, flow, StreamWidth.Of(discharge), terrain.Flatness, hardness, temperature.Temperature, temperature.TemperatureIndex, precipitation.Precipitation, precipitation.PrecipitationIndex, precipitation.SurfaceHumidity);
         }
     }
 }

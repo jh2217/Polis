@@ -52,5 +52,21 @@ namespace Polis.Sim.Hydrology
             var (dx, dy) = direction.Value.Step();
             return (vx + dx, vy + dy);
         }
+
+        /// <summary>
+        /// For every vertex, in the grid's row-by-row layout, the index of the vertex its water flows to, or -1 where it
+        /// leaves the map: the input DrainageOrder takes.
+        /// </summary>
+        public int[] DownstreamIndices()
+        {
+            var downstream = new int[_data.Length];
+            for (int y = 0; y < VertexSize.Y; y++)
+            for (int x = 0; x < VertexSize.X; x++)
+            {
+                var next = Downstream(x, y);
+                downstream[Index(x, y)] = next.HasValue ? Index(next.Value.x, next.Value.y) : -1;
+            }
+            return downstream;
+        }
     }
 }

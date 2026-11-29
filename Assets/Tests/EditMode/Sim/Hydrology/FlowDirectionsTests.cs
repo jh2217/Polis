@@ -75,5 +75,21 @@ namespace Polis.Sim.Tests.Hydrology
 
             Assert.IsNull(flow.Downstream(0, 1));
         }
+
+        [Test]
+        public void DownstreamIndices_GivesEveryVertexItsDownstreamVertexInTheGridsLayout()
+        {
+            var flow = new FlowDirections(new MapSize(2, 1));
+            flow[0, 0] = CardinalDirection.East;
+            flow[1, 0] = CardinalDirection.North;
+            flow[2, 1] = CardinalDirection.West;
+
+            int[] downstream = flow.DownstreamIndices();
+
+            Assert.AreEqual(flow.Index(1, 0), downstream[flow.Index(0, 0)]);
+            Assert.AreEqual(flow.Index(1, 1), downstream[flow.Index(1, 0)]);
+            Assert.AreEqual(flow.Index(1, 1), downstream[flow.Index(2, 1)]);
+            foreach (var (x, y) in new[] { (2, 0), (0, 1), (1, 1) }) Assert.AreEqual(-1, downstream[flow.Index(x, y)], $"at ({x}, {y})");
+        }
     }
 }

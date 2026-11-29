@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Polis.Sim.Grids;
+using Polis.Sim.Hydrology;
 
 namespace Polis.Sim.Tests
 {
@@ -34,6 +35,19 @@ namespace Polis.Sim.Tests
             var map = new HeightMap(tiles, tiles);
             for (int i = 0; i < map.Data.Length; i++) map.Data[i] = rng.NextInt(10);
             return map;
+        }
+
+        /// <summary>
+        /// Flow directions on a map of the given size in tiles in which every vertex flows east, and water leaves the map
+        /// at the east edge: one straight, predictable route from any vertex, whatever the ground.
+        /// </summary>
+        public static FlowDirections EastwardFlow(MapSize size)
+        {
+            var flow = new FlowDirections(size);
+            for (int y = 0; y <= size.Y; y++)
+            for (int x = 0; x < size.X; x++)
+                flow[x, y] = CardinalDirection.East;
+            return flow;
         }
 
         /// <summary>Every way a river can cross a map: from each edge to each other edge, as (entry, exit).</summary>

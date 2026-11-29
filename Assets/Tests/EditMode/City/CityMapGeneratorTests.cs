@@ -145,6 +145,30 @@ namespace Polis.Sim.City.Tests
         }
 
         [Test]
+        public void Generate_DischargeIsTheLocalDischargeGatheredAlongTheFlow()
+        {
+            var state = CityMapGenerator.Generate(new MapSize(40, 40), new SimRng(1), Seeded(8));
+
+            CollectionAssert.AreEqual(FlowAccumulation.Accumulated(state.Flow, state.LocalDischarge).Data, state.Discharge.Data);
+        }
+
+        [Test]
+        public void Generate_LocalDischarge_IsTheRunoffOfEveryTile_PlusTheMajorRiversInflow()
+        {
+            var settings = Seeded(8);
+            settings.MajorRiver.Inflow = 20f;
+            var state = CityMapGenerator.Generate(new MapSize(40, 40), new SimRng(1), settings);
+
+            double runoff = 0, local = 0;
+            float tileArea = CityScale.MetersPerTile * CityScale.MetersPerTile;
+            foreach (float r in Runoff.Of(state.Precipitation, state.Temperature).Data)
+                runoff += r / 1000.0 * tileArea / (365.25 * 24 * 3600);
+            foreach (float q in state.LocalDischarge.Data) local += q;
+            Assert.Greater(runoff, 0.0);
+            Assert.AreEqual(runoff + 20.0, local, 1e-3);
+        }
+
+        [Test]
         public void Generate_HigherGroundIsColder()
         {
             var state = CityMapGenerator.Generate(new MapSize(24, 24), new SimRng(1), Seeded(8));

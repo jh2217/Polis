@@ -24,12 +24,19 @@ namespace Polis.Sim.Hydrology
         public static float At(float precipitation, float temperature)
         {
             if (precipitation <= 0f) return 0f;
-            float evaporatingPower = Math.Max(MinEvaporatingPower,
-                EvaporatingPowerAtZero + EvaporatingPowerPerDegree * temperature + EvaporatingPowerPerDegreeCubed * temperature * temperature * temperature);
-            float ratio = precipitation / evaporatingPower;
+            float ratio = precipitation / EvaporatingPower(temperature);
             float evaporation = precipitation / (float)Math.Sqrt(DryLimit + ratio * ratio);
             return Math.Max(0f, precipitation - evaporation);
         }
+
+        /// <summary>
+        /// Turc's evaporating power of the air in mm per year at a mean temperature in degrees C: the most water it can
+        /// take up in a year, and so the evaporation from open water, which never runs short (about 840 mm at 15 C, in
+        /// the range real temperate lakes lose). At least 1 mm, which it reaches below about -10 C.
+        /// </summary>
+        public static float EvaporatingPower(float temperature) =>
+            Math.Max(MinEvaporatingPower,
+                EvaporatingPowerAtZero + EvaporatingPowerPerDegree * temperature + EvaporatingPowerPerDegreeCubed * temperature * temperature * temperature);
 
         /// <summary>Runoff at every vertex in mm per year.</summary>
         /// <param name="precipitation">Precipitation at every vertex in mm per year.</param>

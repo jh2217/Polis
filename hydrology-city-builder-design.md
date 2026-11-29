@@ -215,7 +215,7 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 22. Water tick: a fixed span of game time. Water bodies gain their inflow, lose open-water evaporation and spill the excess.
 23. Water depth at every vertex: water bodies from their level; streams and rivers from discharge (rating curve); floods where discharge exceeds the channel.
 24. Initial state: rivers at their generated discharge.
-    - Decide whether closed hollows start dry, filling with rain, or as lakes at their spill level (FilledHeights). Oxbow lakes (build step 14) only read as oxbows if they start full.
+    - Closed hollows start at their balance level: where what flows in (the catchment's runoff, upstream bodies' overflow, and rain on the lake) equals open-water evaporation from the lake's surface, capped at the spill level. Work the bodies out from upstream to downstream, so an upper lake's overflow counts toward the one below. In wet climates nearly every hollow starts full and overflowing; in dry ones, terminal lakes and dry basins appear. Starting empty would take years of game time: on the scene's map, the larger lakes need 5 to 27 years to fill.
 25. Recompute after changes to the ground or the links: flow directions, water bodies and accumulation for the whole map.
 26. Water shader.
 27. Headless tests:

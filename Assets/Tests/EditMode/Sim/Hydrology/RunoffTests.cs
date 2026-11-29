@@ -64,5 +64,30 @@ namespace Polis.Sim.Tests.Hydrology
             Assert.AreEqual(Runoff.At(800f, 10f), runoff[0, 0]);
             Assert.AreEqual(Runoff.At(1500f, 20f), runoff[1, 0]);
         }
+
+        // Turc: 300 + 25 T + 0.05 T^3 mm a year.
+        [TestCase(0f, 300f)]
+        [TestCase(15f, 843.75f)]
+        [TestCase(30f, 2400f)]
+        public void EvaporatingPower_MatchesTurcsFormula(float temperature, float millimetres)
+        {
+            Assert.AreEqual(millimetres, Runoff.EvaporatingPower(temperature), 1e-3f);
+        }
+
+        [Test]
+        public void EvaporatingPower_NeverFallsBelowOneMillimetre()
+        {
+            Assert.AreEqual(1f, Runoff.EvaporatingPower(-20f));
+            Assert.AreEqual(1f, Runoff.EvaporatingPower(-60f));
+        }
+
+        [Test]
+        public void EvaporatingPower_IsAtLeastWhatTheLandLoses()
+        {
+            // Open water never runs short, so it loses at least as much as land under the same rain and warmth.
+            foreach (float t in Temperatures)
+            foreach (float p in Precipitations)
+                Assert.GreaterOrEqual(Runoff.EvaporatingPower(t), p - Runoff.At(p, t) - 1e-3f, $"at {p} mm, {t} C");
+        }
     }
 }

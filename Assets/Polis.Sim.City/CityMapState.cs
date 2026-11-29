@@ -1,5 +1,6 @@
 using System;
 using Polis.Sim.Grids;
+using Polis.Sim.Hydrology;
 
 namespace Polis.Sim.City
 {
@@ -20,6 +21,15 @@ namespace Polis.Sim.City
         /// through it, the vertex's own included.
         /// </summary>
         public FloatMap Discharge { get; }
+
+        /// <summary>
+        /// The water each vertex adds to the streams in cubic metres per second: its own tile's runoff, plus the major
+        /// river's inflow at the vertex where it enters. Discharge is this gathered downstream.
+        /// </summary>
+        public FloatMap LocalDischarge { get; }
+
+        /// <summary>The direction water flows from every vertex, over FilledHeights.</summary>
+        internal FlowDirections Flow { get; }
 
         /// <summary>The width in metres of the stream or river at every vertex, or 0 where none runs.</summary>
         public FloatMap StreamWidth { get; }
@@ -56,11 +66,13 @@ namespace Polis.Sim.City
         /// <summary>Highest vertex height in the map, in height steps (see CityScale.MetersPerHeightStep) above its lowest possible ground.</summary>
         public int MaxHeight { get; }
 
-        public CityMapState(HeightMap heights, HeightMap filledHeights, FloatMap discharge, FloatMap streamWidth, FloatMap flatness, FloatMap rockHardness, FloatMap temperature, FloatMap temperatureIndex, FloatMap precipitation, FloatMap precipitationIndex, FloatMap surfaceHumidity)
+        internal CityMapState(HeightMap heights, HeightMap filledHeights, FloatMap discharge, FloatMap localDischarge, FlowDirections flow, FloatMap streamWidth, FloatMap flatness, FloatMap rockHardness, FloatMap temperature, FloatMap temperatureIndex, FloatMap precipitation, FloatMap precipitationIndex, FloatMap surfaceHumidity)
         {
             Heights = heights ?? throw new ArgumentNullException(nameof(heights));
             FilledHeights = filledHeights ?? throw new ArgumentNullException(nameof(filledHeights));
             Discharge = discharge ?? throw new ArgumentNullException(nameof(discharge));
+            LocalDischarge = localDischarge ?? throw new ArgumentNullException(nameof(localDischarge));
+            Flow = flow ?? throw new ArgumentNullException(nameof(flow));
             StreamWidth = streamWidth ?? throw new ArgumentNullException(nameof(streamWidth));
             Flatness = flatness ?? throw new ArgumentNullException(nameof(flatness));
             RockHardness = rockHardness ?? throw new ArgumentNullException(nameof(rockHardness));
