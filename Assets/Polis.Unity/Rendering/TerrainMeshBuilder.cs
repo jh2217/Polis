@@ -57,9 +57,7 @@ namespace Polis.Unity.Rendering
 
             public void AddTop(int tx, int ty, TileShape s)
             {
-                // Split along the diagonal with the smaller height difference to avoid needless creases.
-                bool diagonal00To11 = Math.Abs(s.H00 - s.H11) <= Math.Abs(s.H10 - s.H01);
-                AddQuad(Vector3.up, diagonal00To11,
+                AddQuad(Vector3.up, s.SplitsAlong00To11,
                     Vertex(tx, ty, s.H00), Vertex(tx, ty + 1, s.H01),
                     Vertex(tx + 1, ty + 1, s.H11), Vertex(tx + 1, ty, s.H10));
             }

@@ -7,7 +7,7 @@ namespace Polis.Sim.City
     /// or height step; everything else is given in metres and converted through them. Algorithms shared with the world
     /// map take a GridScale instead of reading these (Grid passes them in).
     /// </summary>
-    internal static class CityScale
+    public static class CityScale
     {
         /// <summary>The width of one tile in metres: one cottage with its plot occupies a tile.</summary>
         public const float MetersPerTile = 10f;
@@ -19,6 +19,6 @@ namespace Polis.Sim.City
         public const float MetersPerHeightStep = 2f;
 
         /// <summary>The city map's scale, for algorithms that take one.</summary>
-        public static readonly GridScale Grid = new GridScale(MetersPerTile, MetersPerHeightStep);
+        internal static readonly GridScale Grid = new GridScale(MetersPerTile, MetersPerHeightStep);
     }
 }

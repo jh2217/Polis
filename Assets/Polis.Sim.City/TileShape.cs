@@ -31,6 +31,13 @@ namespace Polis.Sim.City
         /// <summary>True when the raw corner heights differ by more than MaxSlope.</summary>
         public readonly bool IsCliff;
 
+        /// <summary>
+        /// Whether the tile's top is split into its two triangles along the diagonal from H00 to H11, rather than from
+        /// H10 to H01: the diagonal whose ends differ less in height, which avoids needless creases (on a tie, H00 to
+        /// H11). Everything drawn on the tile's top follows the same split, so it lies flat on the same triangles.
+        /// </summary>
+        public bool SplitsAlong00To11 => Math.Abs(H00 - H11) <= Math.Abs(H10 - H01);
+
         private TileShape(int h00, int h10, int h01, int h11, bool isCliff)
         {
             H00 = h00;

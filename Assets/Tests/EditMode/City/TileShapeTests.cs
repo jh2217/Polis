@@ -90,5 +90,21 @@ namespace Polis.Sim.City.Tests
             for (int tx = 0; tx < map.Size.X; tx++)
                 Assert.AreEqual(TileShape.Of(map, tx, ty), shapes[map.Size.Index(tx, ty)], $"tile ({tx}, {ty})");
         }
+
+        [TestCase(0, 0, 0, 0, true)]
+        [TestCase(2, 1, 1, 2, true)]
+        [TestCase(0, 1, 1, 2, false)]
+        [TestCase(1, 0, 2, 1, true)]
+        [TestCase(2, 0, 1, 0, false)]
+        public void SplitsAlong00To11_TakesTheDiagonalWhoseEndsDifferLess(int h00, int h10, int h01, int h11, bool along00To11)
+        {
+            var map = new HeightMap(1, 1);
+            map[0, 0] = h00;
+            map[1, 0] = h10;
+            map[0, 1] = h01;
+            map[1, 1] = h11;
+
+            Assert.AreEqual(along00To11, TileShape.Of(map, 0, 0).SplitsAlong00To11);
+        }
     }
 }

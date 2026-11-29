@@ -25,6 +25,13 @@
 - Test properties and invariants, not the implementation's own formula: a test that recomputes the production expression (e.g. `1 - exp(-p / ref)`) passes whatever units or factors the code gets wrong. Prefer checks that would catch a wrong unit or scale, such as the same result for every direction, conserved totals, monotonicity, and known anchor values.
 - Every algorithm that takes a `GridScale` has a test that the same ground in metres, on tiles of two sizes (or height steps of two sizes), gives the same result in metres. A unit mixed up inside it, or a scale read from anywhere but its parameter, then gives two different answers.
 - Keep tests independent of generated noise: switch off the noise-driven inputs (or use a fixed, noiseless fixture) instead of relying on seeded values and small margins.
+- Before calling a new generator or simulation step done, also run it headlessly on the scene's generated map (seed 1, 128 tiles) and check its output for the cases fixtures rarely build: flats, single-vertex hollows, diagonal neighbours, the map's edge, values that blow up. Tidy fixtures missed both a cycle in the water network and water drawn over lower ground across a diagonal; a probe on the real map found each at once. This checks the work; it does not replace noise-free tests.
+
+## Rendering
+
+- Anything drawn on the terrain's surface (water, overlays) follows the terrain mesh's own surface: the corner heights of `TileShape` and its split `SplitsAlong00To11`, not raw vertex heights or a triangulation of its own. Two surfaces that are flat over the same triangles meet along known lines; otherwise they cross wherever their triangles disagree.
+- When a mesh builder and a shader both need a value (such as how high the water stands at a dry corner), derive both from one rule in one place, as the shared-code rules ask; a C# copy and an HLSL copy of "the same" rule drift apart.
+- Shaders must hold at every zoom: fade detail finer than a few pixels by pixels per tile; keep every transition (an edge, a band) at least about a pixel wide, using `fwidth`; bound any value before taking its screen derivatives, since one that runs to hundreds where it no longer matters makes them meaningless; and use no slope-scaled depth `Offset`, which grows as the camera zooms out. Check a shader change at the closest and the farthest zoom.
 
 ## Code comments
 
