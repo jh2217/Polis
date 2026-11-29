@@ -18,7 +18,8 @@ A tile-based city builder at roughly Age of Empires map scale (about 120×120 to
 | Underground construction (pipes, tunnels, basements) | **Out of MVP, door left open** | Biggest scope item, most separable from the hydrology work |
 | Major rivers too wide to cross the city map with land on both banks (Amazon scale) | **Out of MVP, door left open** | The major river crosses the map from edge to edge; past roughly 500 m³/s on a 1.28 km map its channel and floodplain fill most of the map. Riverside sites, with the river along one edge and the city on one bank, would bring them in |
 | Sewage | Abstract: coverage-radius treatment plus a pollution field | Keeps "upstream pollution poisons downstream wells" without a pipe-network simulation |
-| Irrigation | Surface canals using the existing water sim | Needs no underground construction |
+| Surface water | Discharge on the static drainage network, plus water bodies (lakes, reservoirs) that store a volume; no per-vertex flow simulation | Every promise in section 1 is about how much water ends up where over game days. A per-vertex simulation spends its cost on movements too fast to see at that scale: the prototype needed about 400,000 ticks to fill one river |
+| Irrigation | Surface canals routed through the drainage network | Needs no underground construction |
 | Engine | **Unity 6 with C#** (Godot 4 is a viable alternative) | Strong precedent for this genre, good simulation tooling |
 | Architecture | Simulation lives in an engine-independent library | Headless testing and engine portability |
 | Map scale | One tile is 10 m (one cottage with its plot); a height step is 2 m; a tile rising more than 10 m across is a cliff | A city map is a few km across; every slope is at least one 2 m step (a 20% grade), so it reads as a slope from the angled camera. Gentle real slopes become small terraces, which is the expected stylized look |
@@ -76,58 +77,67 @@ The goal is varied land (mountains, plains, valleys, deserts, wetlands), not one
    - **After rounding:** a river vertex left a step above the one before it is lowered, so the bed never rises toward the exit; the channel itself stays flat.
    - **Water:** pit filling treats the river's vertices as outlets, like the map edge, and flow routing sends the river's water along its course, and level ground beside it, such as the channel floor, into it.
 1. **Pit filling.** Noise terrain has many tiny local minima where flow would stop. Fill them (priority-flood or similar) so every vertex drains somewhere. Heights are whole 2 m steps, so the terrain has large flats (terraces, and the filled pits themselves) with no downhill direction; resolve flow across flats (priority-flood with flat resolution, or a tiny epsilon gradient toward the flat's outlet) so water still leaves them.
-2. **D4 flow direction.** Each vertex points to its lowest neighbor among the 4 straight ones (east, north, west, south); on a flat, to a neighbor one step closer to where the flat drops away. Ties between equally good neighbors are broken by a hash of the position, so water favors no direction across the map. Water moves between the same 4 neighbors in every step (pit filling, routing, the surface-water CA), so a river is always connected along tile sides, and a dam or gate blocks the links it crosses; a diagonal gap between two high vertices does not let water through.
+2. **D4 flow direction.** Each vertex points to its lowest neighbor among the 4 straight ones (east, north, west, south); on a flat, to a neighbor one step closer to where the flat drops away. Ties between equally good neighbors are broken by a hash of the position, so water favors no direction across the map. Water moves between the same 4 neighbors in every step (pit filling, routing, the surface water network), so a river is always connected along tile sides, and a dam or gate blocks the links it crosses; a diagonal gap between two high vertices does not let water through.
 3. **Flow accumulation.** Add up the discharge (m³/s) draining through each vertex (process in topological order, not recursively). Each vertex contributes the runoff of one tile of land around it: precipitation minus evaporation, from Turc's formula with the vertex's temperature, so a dry or hot region gathers little water and a wet or cold one a lot. A major river entering at a map edge adds its inflow at the entry vertex, so it and the local streams share one discharge field. A stream runs where discharge reaches that of a brook flowing all year (about 1 L/s, a fixed physical threshold); its width grows with the square root of discharge (about 5 m at 1 m³/s).
 4. **Erosion.** Droplet-based hydraulic erosion (droplets pick up sediment when fast and deposit it when slow) carves valleys along the flow paths. Re-run flow routing afterward.
 5. **Drainage basin IDs.** Flood-fill backward from each river mouth so every tile knows which watershed it belongs to.
 6. **Validity check.** Reject and reroll seeds without a usable river, enough flat land, or a reasonable biome mix.
 
-### 3.3 Dynamic surface water (runs every tick)
+### 3.3 Surface water (runs every water tick)
 
-A cellular-automaton "shallow water" model.
+Rivers and streams are discharge flowing along the static drainage network (3.2); standing water lives in water bodies that store a volume. Nothing moves water between individual vertices tick by tick.
 
-- Each vertex stores `water_depth` (dynamic) on top of its terrain height (static), on the same vertices as every other field, so the water starts exactly where the static hydrology put the river and the lakes, and its surface sits on the terrain mesh's corners. Flow is driven by `surface_height = terrain_height + water_depth`.
-- Gameplay that works per tile (flooding, buildings, farms, wells) reads a tile's water from its four corners through one shared helper, for example the corners' mean depth, or flooded where any corner is wet.
-- Per tick: water flows **down first**, then **sideways to equalize** with its 4 straight neighbors, as in static flow routing (3.2). All moves are written to a second buffer and swapped at the end (in-place updates introduce directional bias).
-- **Stability matters.** Moving the full height difference each tick causes checkerboard oscillation. The fixes are to divide equalization flow by the neighbor count (about 4) and to apply extra damping to very small flows. Treat the CA as a relaxation process that needs damping.
-- **Sources and sinks:** rainfall adds water, evaporation removes it, and the map edge or ocean drains.
-- **Performance:** track an *active set* of vertices (wet, or next to something that changed) instead of iterating the whole map. Tick the water sim at a rate decoupled from rendering.
-- **Optional upgrade:** the "virtual pipes" model (a flow rate per link, with inertia) gives more convincing fast floods and dam breaks, at the cost of more state and tuning. Start with simple mass equalization.
+- **Water tick:** a fixed span of game time, about an hour. Water crosses a city map of a few km in less than that, so the rivers carry no water over from one tick to the next: each tick's discharge reaches the map's edge in the same tick. Only water bodies (and groundwater, 3.4) store water between ticks.
+- **The network:** the flow directions from 3.2 lead every vertex to the map's edge or the major river. Discharge at each vertex is flow accumulation (3.2) of the tick's sources: each vertex's runoff (scaled by the current weather, see build step 57) and the major river's inflow at its entry. Groundwater exchange (3.4) adds to or takes from it. Mass is conserved because each vertex passes all of its water to exactly one downstream neighbor, or into a water body.
+- **Water bodies:** every closed hollow that pit filling finds, and every reservoir a dam creates (3.5), is a water body. It has:
+  - its vertices (the ground below its spill level);
+  - its spill point (where it overflows);
+  - a curve from stored volume to water level, from the ground beneath it.
+  Each tick, its volume gains the discharge flowing into it and loses evaporation from its surface (the open-water rate times its current area) and any release through a gate. Its level follows from the curve. Once the level reaches the spill level, the excess flows out at the spill point into the network. Until then nothing passes downstream, so a new reservoir starves the river below it while it fills. Smaller hollows inside a larger one share its single level, a simplification.
+- **Water depth at every vertex,** for gameplay and rendering:
+  - in a water body, its level minus the ground;
+  - on a stream or river, a depth and width that grow with discharge (a rating curve, like the stream width in 3.2);
+  - elsewhere, dry.
+  Gameplay that works per tile (flooding, buildings, farms, wells) reads a tile's water from its four corners through one shared helper, for example the corners' mean depth, or flooded where any corner is wet.
+- **Floods:** when discharge exceeds what the channel holds, the river's level from its rating curve rises above the floodplain. The flood covers the ground below that level that is connected to the channel.
+- **Changes:** when the ground or the links change (a dam, a canal, terraforming, 3.5), flow directions, water bodies and accumulation are recomputed. The whole map takes milliseconds, so recompute all of it; limit it to the area downstream of the change only if profiling asks.
+- **What this model does not do:** water has no travel time or momentum. There is no flood wave running down the valley, no dam-break surge, and no water spreading over land outside channels and water bodies.
+- **Optional upgrade:** a dynamic shallow-water simulation (a flow rate per link with inertia and bed friction, as in the local inertial scheme of Bates et al. 2010), run only around a flood or dam break while it lasts.
 
 ### 3.4 Groundwater (slow tick)
 
 - Model the **water table as an elevation field**, like terrain but underground. Initialize it as a heavily smoothed copy of the terrain, offset downward.
 - Update it slowly (about once per in-game day), by diffusion or relaxation.
 - **Recharge:** rain and surface water raise it. **Extraction:** wells lower it, creating a local drawdown that refills over time.
-- **Surface interaction** comes from comparing three heights: where the table meets the surface you get springs, marshes, and gaining streams; where river water sits above the table the river is losing water into the aquifer.
+- **Surface interaction** comes from comparing three heights: where the table meets the surface you get springs, marshes, and gaining streams; where river water sits above the table the river is losing water into the aquifer. Both are sources and sinks on the surface water network (3.3): a gaining stream's discharge grows, and a losing one's shrinks.
 - Use 2–4 layers (for example topsoil, shallow aquifer, bedrock, deep aquifer) with a vertical permeability value between layers.
 
 ### 3.5 Player interaction with water
 
 All of these are edits to what the simulation already reads, not new systems:
 
-- **Dam/weir:** block the links it crosses, so water cannot pass between the vertices on either side. A dam built along a row of tiles blocks the links running across that row.
-- **Canal:** lower the bed along a player-chosen path so it behaves like a narrow riverbed in the same water sim. A gravity-fed canal must be elevation-monotonic from source to field, which is a real engineering puzzle.
-- **Gate/sluice:** opens and closes the links it crosses.
-- **Conservation of mass** means a canal draws real water from its source, so upstream over-use naturally causes downstream scarcity without hand-scripting.
+- **Dam/weir:** block the links it crosses, so water cannot pass between the vertices on either side. A dam built along a row of tiles blocks the links running across that row. Routing treats it as a wall, so the ground behind it becomes a water body (a reservoir) whose spill level is the dam's crest; a weir is a low dam that spills over its crest.
+- **Canal:** a player-chosen path with its bed lowered, along which the network routes water. At its intake, a share of the river's discharge, up to the canal's capacity, turns into it. A gravity-fed canal must be elevation-monotonic from source to field, which is a real engineering puzzle.
+- **Gate/sluice:** opens, closes or throttles a canal's intake or a dam's outlet.
+- **Conservation of mass** means a canal draws real water from its source: discharge at the intake is split, never copied. Upstream over-use therefore causes downstream scarcity without hand-scripting.
 
 ### 3.6 Irrigation and fertility
 
 Farmland fertility is a *read* of fields that already exist:
 
 - **Rain-fed:** baseline from local rainfall.
-- **Flood-plain:** a bonus proportional to nearby surface water depth.
+- **Flood-plain:** a bonus where floods (3.3) cover the ground, and near rivers and water bodies.
 - **Sub-irrigation:** a smaller bonus where the water table is shallow.
 - **Canal-irrigated:** the highest yield, at the cost of building and maintaining the canal.
 
 ### 3.7 Sewage and pollution (abstract, v1)
 
-Buildings generate waste in proportion to population. A treatment building covers a radius. Untreated waste writes a pollution value into the local water field. That pollution then travels through the existing surface and groundwater simulations, so downstream wells are really affected. A real pipe network can be added later as a more efficient way to achieve the same coverage effect.
+Buildings generate waste in proportion to population. A treatment building covers a radius. Untreated waste adds a pollution load (kg/s) to the water at its vertex. The load is carried down the surface water network like discharge. A river's concentration is load divided by discharge, so dilution comes free; a water body's is its stored pollution divided by its volume. Groundwater carries pollution more slowly, so downstream wells are really affected. A real pipe network can be added later as a more efficient way to achieve the same coverage effect.
 
 ### 3.8 Rendering and camera
 
 - **Terrain:** one continuous deformable mesh with splat-mapped textures (4–6 biome textures blended by the biome weights from worldgen, plus a slope-based rock rule). No hand-authored tile sets.
-- **Water:** one material driven by the depth field (color and opacity by depth, scrolling normals, foam at the shoreline), reused for rivers, lakes, canals, and floods.
+- **Water:** one material driven by the water depth at each vertex (3.3) (color and opacity by depth, scrolling normals, foam at the shoreline), reused for rivers, lakes, canals, and floods.
 - **Buildings obstructing buildings:** correct sort order comes free with a 3D engine. Camera rotation is the primary answer; translucent "X-ray" of occluders around the selection is a supplement.
 - **Valleys** block the view from two sides at once, so rotation alone is not enough. The combined fix is: pitch that steepens as the camera zooms out, optional axis-aware view suggestions, a display-only vertical-exaggeration slider (simulation elevation is unchanged), terrain X-ray on the focused selection, and information overlays and a minimap that never depend on the 3D view being clear.
 - **Underground information** (the water table) is shown as a toggleable heatmap overlay on the normal view, not as geometry.
@@ -151,7 +161,7 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 
 **Engine:** Unity 6 with C#. Reasons: precedent for this genre (Cities: Skylines is a Unity game), the Job System and Burst compiler for parallel simulation, and mature shader and terrain tooling. Godot 4 is a capable open-source alternative with a thinner 3D ecosystem. Unreal is more than this project needs. Check current Unity licensing terms before committing, since they have changed in the past.
 
-**Architecture:** keep all simulation (noise, erosion, flow routing, water CA, groundwater, economy) in a standalone C# library with no engine dependency. The engine layer only renders and handles input. This lets you unit-test the simulation headlessly and swap engines later if needed.
+**Architecture:** keep all simulation (noise, erosion, flow routing, surface water, groundwater, economy) in a standalone C# library with no engine dependency. The engine layer only renders and handles input. This lets you unit-test the simulation headlessly and swap engines later if needed.
 
 ## 6. MVP build order
 
@@ -182,7 +192,7 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
     - **Follow-up, asymmetric valley sides:** steeper valley sides where the course swings toward them, as a river undercuts the outside of its bends, and gentler ones opposite, where it builds up the inside.
     - **Follow-up, looping meanders:** the course is the valley line moved sideways, so it can never curl back into the tight, rounded loops of a highly sinuous river. Vary the course's direction along its length instead (the sine-generated curve, Langbein and Leopold, 1966), and cut a loop off where its neck narrows to about a channel width, as floods do. Only worth it if the current river should loop tightly; oxbow lakes do not need it (next item).
     - **Follow-up, past courses and oxbow lakes:** most oxbow lakes and meander scars on a floodplain are where the river ran before, not cut-offs of its current loops. Generate a few earlier courses across the open floodplain with the same meander code and other seeds, carve short curved stretches of them a little below the floodplain, and seal their ends so pit filling makes them lakes. Not in confined reaches, where real rivers leave none. Gameplay: fertile ground, fishing, stagnant water.
-    - **Design decision, how many streams:** with the default climate (800 mm of rain at 15 °C, about 200 mm of runoff a year), a stream flowing all year (1 L/s) needs about 15 ha draining into it, so a 1.28 km map shows only one or two besides the major river. That is roughly right for streams that flow all year; if maps should read as better watered, add a second, lower threshold for streams that run only after rain (shown dry most of the time, filled by the surface water simulation in rain events) rather than lowering the perennial one.
+    - **Design decision, how many streams:** with the default climate (800 mm of rain at 15 °C, about 200 mm of runoff a year), a stream flowing all year (1 L/s) needs about 15 ha draining into it, so a 1.28 km map shows only one or two besides the major river. That is roughly right for streams that flow all year; if maps should read as better watered, add a second, lower threshold for streams that run only after rain (shown dry most of the time, and flowing when the weather's rain raises their discharge) rather than lowering the perennial one.
 15. Rock hardness: a field from 0 (soft) to 1 (hard) at every vertex, generated with the terrain and shared by both maps, in patches about 200 m across. The major river's valley line already reads it, routing around harder ground where the land is level.
     - **Shape it, judged by renders:** patches broader than the river's meander wavelength (about 500 m instead of 200 m), so the valley bends more gently than the river meanders and the two no longer stack; and bands as well as patches, from noise stretched along one direction, for tilted layers worn into parallel ridges. A regional setting can choose the style (massive granite, layered sandstone, limestone) once there is more than one.
     - **Erosion reads it:** thermal erosion (step 16) lets hard rock stand steeper than loose ground, giving outcrops and cliffs where it is hard; hydraulic erosion (step 17) wears soft ground faster, so ridges form on hard rock and valleys on soft rock by themselves, rather than only through the valley line's routing.
@@ -195,28 +205,32 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
     - **Closed hollows:** erosion should also drain most of the noise terrain's closed hollows. On the scene's map, pit filling finds about 15 of them, covering 8% of the map and up to 18 m deep, where land shaped by running water has few (glacial and limestone country aside). Count them before and after.
 18. Drainage basin IDs.
 19. Map validity check and reroll.
-    - Include a limit on how much of the map lies in closed hollows (lakes once the surface water fills them), in case erosion leaves many.
+    - Include a limit on how much of the map lies in closed hollows (lakes once they fill), in case erosion leaves many.
 
 *Done when:* valleys and rivers line up, and about 20 seeds look sensible by eye.
 
-### Phase 3: Surface water simulation
-20. Water depth at every vertex, and the water surface height.
-21. Core CA step: down first, then sideways equalization, double buffer.
-22. Damping and minimum-flow threshold.
-23. Sources and sinks.
-24. Initialization from worldgen (rivers full, rest dry).
-    - Decide whether closed hollows start dry, filling with rain, or as lakes at their overflow level (FilledHeights). Oxbow lakes (build step 14) only read as oxbows if they start filled.
-25. Active-vertex tracking (after the naive version is correct).
+### Phase 3: Surface water
+20. Water bodies: every closed hollow from pit filling, with its vertices, spill point and curve from volume to level.
+21. Network discharge: each tick's sources accumulated along the flow directions; water bodies take in what reaches them and pass on only what spills.
+22. Water tick: a fixed span of game time. Water bodies gain their inflow, lose open-water evaporation and spill the excess.
+23. Water depth at every vertex: water bodies from their level; streams and rivers from discharge (rating curve); floods where discharge exceeds the channel.
+24. Initial state: rivers at their generated discharge.
+    - Decide whether closed hollows start dry, filling with rain, or as lakes at their spill level (FilledHeights). Oxbow lakes (build step 14) only read as oxbows if they start full.
+25. Recompute after changes to the ground or the links: flow directions, water bodies and accumulation for the whole map.
 26. Water shader.
-27. Headless tests: mass conservation, closed basins settle, no oscillation, determinism.
+27. Headless tests:
+    - water is conserved each tick: sources equal the outflow at the map's edge, plus the change in storage, plus evaporation;
+    - a water body fills at the rate its catchment supplies, then spills at its spill level;
+    - the result is deterministic;
+    - recomputing after an edit gives the same state as generating that ground from scratch.
 
-*Done when:* a river-fed map settles stably, mass is conserved, and dry ground costs nothing per tick.
+*Done when:* a river-fed map's discharge matches its static hydrology, a closed hollow fills and then overflows at the rate its catchment allows, and a water tick over the whole map takes a few milliseconds.
 
 ### Phase 4: Player terraforming of water
-28. Open/blocked connectivity layer: one flag per link.
-29. Dam/weir.
-30. Canal tool with a monotonic-downhill check and placement feedback.
-31. Gate/sluice.
+28. Open/blocked connectivity layer: one flag per link, read by flow routing.
+29. Dam/weir: a wall for routing that creates a reservoir water body, with the crest as its spill level.
+30. Canal tool: routes the network along its path, with an intake share, a monotonic-downhill check and placement feedback.
+31. Gate/sluice: opens, closes or throttles an intake or outlet.
 32. Command layer: every player action is a command object (enables undo, save/load, replay).
 
 *Done when:* you can dam a river, watch a lake fill, divert it down a canal, and close the gate.
@@ -225,7 +239,7 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 33. Aquifer layer data model with vertical permeability.
 34. Initial water table (smoothed, offset terrain).
 35. Slow-tick diffusion.
-36. Recharge, including losing-river behavior.
+36. Recharge, including losing-river behavior, as sources and sinks on the surface water network.
 37. Springs and marshes where the table meets the surface.
 38. Wells with local drawdown and refill.
 39. Water-table heatmap overlay.
@@ -254,25 +268,25 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 
 ### Phase 8: Consequences
 54. Pollution field and coverage-radius treatment building.
-55. Pollution transport through surface and groundwater.
+55. Pollution carried down the surface water network, mixed in water bodies, and through groundwater.
 56. Health effects from contaminated water.
-57. Drought and flood events through rainfall modifiers.
+57. Drought and flood events through rainfall modifiers, which scale each tick's runoff; floods spread as in 3.3.
 
 ### Phase 9: Shipping the MVP
-58. Time controls and decoupled tick rates (surface water fast, groundwater slow, economy medium).
+58. Time controls and tick rates (surface water and economy about hourly, groundwater daily).
 59. Save/load (seed plus command log or state arrays, plus tick counters).
 60. Minimal UI: build menu, resource bar, overlay toggles, tile inspector tooltips.
 61. Tutorial prompts.
-62. Profiling pass (active-set size, per-tick budget, worldgen time).
+62. Profiling pass (recompute time after edits, per-tick budget, worldgen time).
 
 ## 7. Priorities, risks, and cut lines
 
 - **Phases 3–5 are the real MVP.** If water behaves convincingly on grey boxes, the project works. Phases 7–9 turn it into a game.
-- **Do not skip** the debug visualizer (3), the headless tests (26), the command layer (31), or the map validity check (18). They are cheap early and expensive to retrofit.
-- **The risky parts are early on purpose.** The water CA and its coupling to groundwater decide whether the concept works; the economy is conventional.
+- **Do not skip** the debug visualizer (3), the headless tests (27), the command layer (32), or the map validity check (19). They are cheap early and expensive to retrofit.
+- **The risky parts are early on purpose.** The surface water network, its water bodies and their coupling to groundwater decide whether the concept works; the economy is conventional.
 - **First cuts if scope grows:** hydraulic erosion (noise plus thermal erosion is enough), the world map (the city map works with a hand-picked regional climate), terrain X-ray, gates, and the whole pollution phase.
 - **World map:** terrain and static hydrology at world scale with the shared algorithms, the wind-sweep climate, then site selection feeding the city map's regional climate and river inflow.
-- **Future doors left open:** underground construction (qanats as underground irrigation tunnels are a natural first use), pumps and waterwheels as the historically honest way to move water uphill, and a real sewage pipe network.
+- **Future doors left open:** underground construction (qanats as underground irrigation tunnels are a natural first use), pumps and waterwheels as the historically honest way to move water uphill, a real sewage pipe network, and a dynamic shallow-water simulation for flood waves and dam breaks (3.3).
 
 ## 8. Reference material
 
@@ -290,7 +304,7 @@ Erosion implementations
 - csaddison/Hydraulic-Erosion-Sim (simpler, easier to read end to end): https://github.com/csaddison/Hydraulic-Erosion-Sim
 
 Water simulation
-- "Simple Fluid Simulation With Cellular Automata" (the common reference for tile-based water): https://w-shadow.com/blog/2009/09/01/simple-fluid-simulation/
+- Bates, Horritt and Fewtrell (2010), "A simple inertial formulation of the shallow water equations for efficient two-dimensional flood inundation modelling", Journal of Hydrology 387: the optional flood upgrade (3.3).
 
 Other procedural generation techniques mentioned
 - RogueBasin, cellular automata caves: https://www.roguebasin.com/index.php/Cellular_Automata_Method_for_Generating_Random_Cave-Like_Levels
@@ -308,7 +322,8 @@ Other procedural generation techniques mentioned
 - **Hydraulic erosion:** simulated water carving terrain by picking up and depositing sediment.
 - **Thermal erosion:** material sliding off slopes steeper than a stability threshold.
 - **Link:** the connection between two neighbouring vertices along a tile side, which water flows along. Dams, weirs and gates block or open links.
-- **Cellular automaton (CA):** a grid simulation where each cell updates from simple local rules based on its neighbors.
+- **Water body:** standing water that stores a volume between water ticks: a lake in a closed hollow, or a reservoir behind a dam. It overflows at its spill point once its level reaches its spill level.
+- **Rating curve:** how a river's depth and width grow with its discharge.
 - **Water table:** the underground elevation at which soil becomes saturated.
 - **Gaining / losing stream:** a stream the water table feeds, versus one that leaks into the aquifer.
 - **Splat mapping:** blending several terrain textures by per-tile weights.
