@@ -77,7 +77,7 @@ The goal is varied land (mountains, plains, valleys, deserts, wetlands), not one
    - **After rounding:** a river vertex left a step above the one before it is lowered, so the bed never rises toward the exit; the channel itself stays flat.
    - **Water:** pit filling treats the river's vertices as outlets, like the map edge, and flow routing sends the river's water along its course, and level ground beside it, such as the channel floor, into it.
 1. **Pit filling.** Noise terrain has many tiny local minima where flow would stop. Fill them (priority-flood or similar) so every vertex drains somewhere. Heights are whole 2 m steps, so the terrain has large flats (terraces, and the filled pits themselves) with no downhill direction; resolve flow across flats (priority-flood with flat resolution, or a tiny epsilon gradient toward the flat's outlet) so water still leaves them.
-2. **D4 flow direction.** Each vertex points to its lowest neighbor among the 4 straight ones (east, north, west, south); on a flat, to a neighbor one step closer to where the flat drops away. Ties between equally good neighbors are broken by a hash of the position, so water favors no direction across the map. Water moves between the same 4 neighbors in every step (pit filling, routing, the surface water network), so a river is always connected along tile sides, and a dam or gate blocks the links it crosses; a diagonal gap between two high vertices does not let water through.
+2. **D4 flow direction.** Each vertex points to its lowest neighbor among the 4 straight ones (east, north, west, south); on a flat, to a neighbor one step closer to where the flat drops away. Ties between equally good neighbors are broken by a hash of the position, so water favors no direction across the map. Water moves between the same 4 neighbors in every step (pit filling, routing, the surface water network), so a river is always connected along tile sides, and a gate blocks the links it crosses; a diagonal gap between two high vertices does not let water through.
 3. **Flow accumulation.** Add up the discharge (m³/s) draining through each vertex (process in topological order, not recursively). Each vertex contributes the runoff of one tile of land around it: precipitation minus evaporation, from Turc's formula with the vertex's temperature, so a dry or hot region gathers little water and a wet or cold one a lot. A major river entering at a map edge adds its inflow at the entry vertex, so it and the local streams share one discharge field. A stream runs where discharge reaches that of a brook flowing all year (about 1 L/s, a fixed physical threshold); its width grows with the square root of discharge (about 5 m at 1 m³/s).
 4. **Erosion.** Droplet-based hydraulic erosion (droplets pick up sediment when fast and deposit it when slow) carves valleys along the flow paths. Re-run flow routing afterward.
 5. **Drainage basin IDs.** Flood-fill backward from each river mouth so every tile knows which watershed it belongs to.
@@ -114,11 +114,14 @@ Rivers and streams are discharge flowing along the static drainage network (3.2)
 
 ### 3.5 Player interaction with water
 
-All of these are edits to what the simulation already reads, not new systems:
+All of these are edits to what the simulation already reads, not new systems.
 
-- **Dam/weir:** block the links it crosses, so water cannot pass between the vertices on either side. A dam built along a row of tiles blocks the links running across that row. Routing treats it as a wall, so the ground behind it becomes a water body (a reservoir) whose spill level is the dam's crest; a weir is a low dam that spills over its crest.
-- **Canal:** a player-chosen path with its bed lowered, along which the network routes water. At its intake, a share of the river's discharge, up to the canal's capacity, turns into it. A gravity-fed canal must be elevation-monotonic from source to field, which is a real engineering puzzle.
-- **Gate/sluice:** opens, closes or throttles a canal's intake or a dam's outlet.
+**The edit layer.** The generated terrain is never changed. The player's changes to the ground (dams, canal beds) are kept in a separate layer of height changes, each edit remembering what it is and where; the water reads the **effective ground**, the generated terrain plus the edit layer. To the hydrology a dam is ground, but the game still knows it as a dam: it can be undone, saved and replayed (build step 32), and destroyed by removing or lowering its edit, without the terrain itself ever having to wear away. Gates are the one thing the ground cannot express, so they live in the link layer: one flag per link, open or blocked.
+
+- **Dam/weir:** raises a row of vertices to its crest, in whole height steps. Pit filling and routing need nothing new: the ground behind it becomes a water body (a reservoir) that fills to the crest and spills over its lowest point, and the water meets it like any bank. A weir is a low dam that is meant to spill. A dam rising far above the ground beside it has cliff sides, drawn as the terrain's cliff walls, which suits an earth dam.
+- **Canal:** a player-chosen path with its bed lowered in the edit layer, along which the network routes water. At its intake, a share of the river's discharge, up to the canal's capacity, turns into it. A gravity-fed canal must be elevation-monotonic from source to field, which is a real engineering puzzle.
+- **Gate/sluice:** a notch left in a dam (or a canal's intake), with the links across it blocked while the gate is closed and open while it is open. Throttling, letting part of the flow through, uses the canal's intake share rather than a partly open link.
+- **Destruction (post-MVP):** a dam fails by having its edit removed, at once, or lowered over several ticks as a widening breach. The reservoir's water above its new spill level then leaves downstream within a tick or two, as one large pulse of discharge that floods the valley below (build step 57). A flood front travelling down the valley needs the dynamic shallow-water upgrade (3.3).
 - **Conservation of mass** means a canal draws real water from its source: discharge at the intake is split, never copied. Upstream over-use therefore causes downstream scarcity without hand-scripting.
 
 ### 3.6 Irrigation and fertility
@@ -216,7 +219,7 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 23. Water depth at every vertex: water bodies from their level; streams and rivers from discharge (rating curve), across their width.
 24. Initial state: rivers at their generated discharge.
     - Closed hollows start at their balance level: where what flows in (the catchment's runoff, upstream bodies' overflow, and rain on the lake) equals open-water evaporation from the lake's surface, capped at the spill level. Work the bodies out from upstream to downstream, so an upper lake's overflow counts toward the one below. In wet climates nearly every hollow starts full and overflowing; in dry ones, terminal lakes and dry basins appear. Starting empty would take years of game time: on the scene's map, the larger lakes need 5 to 27 years to fill.
-25. Recompute after changes to the ground or the links: flow directions, water bodies and accumulation for the whole map.
+25. Recompute after changes to the effective ground (the edit layer, 3.5) or the links: pit filling, flow directions, water bodies and accumulation for the whole map, carrying the water stored in the bodies over to the new ones.
 26. Water shader.
 27. Headless tests:
     - water is conserved each tick: sources equal the outflow at the map's edge, plus the change in storage, plus evaporation;
@@ -227,10 +230,10 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 *Done when:* a river-fed map's discharge matches its static hydrology, a closed hollow fills and then overflows at the rate its catchment allows, and a water tick over the whole map takes a few milliseconds.
 
 ### Phase 4: Player terraforming of water
-28. Open/blocked connectivity layer: one flag per link, read by flow routing.
-29. Dam/weir: a wall for routing that creates a reservoir water body, with the crest as its spill level.
+28. The edit layer and effective ground (3.5); and the link layer for gates, one flag per link, open or blocked, read by pit filling, flow routing and water bodies.
+29. Dam/weir: an edit raising a row of vertices to its crest, which makes the ground behind it a reservoir water body that spills over the crest.
 30. Canal tool: routes the network along its path, with an intake share, a monotonic-downhill check and placement feedback.
-31. Gate/sluice: opens, closes or throttles an intake or outlet.
+31. Gate/sluice: a notch in a dam or a canal's intake, its links blocked while closed; throttling through the intake share.
 32. Command layer: every player action is a command object (enables undo, save/load, replay).
 
 *Done when:* you can dam a river, watch a lake fill, divert it down a canal, and close the gate.
@@ -286,7 +289,7 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 - **The risky parts are early on purpose.** The surface water network, its water bodies and their coupling to groundwater decide whether the concept works; the economy is conventional.
 - **First cuts if scope grows:** hydraulic erosion (noise plus thermal erosion is enough), the world map (the city map works with a hand-picked regional climate), terrain X-ray, gates, and the whole pollution phase.
 - **World map:** terrain and static hydrology at world scale with the shared algorithms, the wind-sweep climate, then site selection feeding the city map's regional climate and river inflow.
-- **Future doors left open:** underground construction (qanats as underground irrigation tunnels are a natural first use), pumps and waterwheels as the historically honest way to move water uphill, a real sewage pipe network, and a dynamic shallow-water simulation for flood waves and dam breaks (3.3).
+- **Future doors left open:** underground construction (qanats as underground irrigation tunnels are a natural first use), pumps and waterwheels as the historically honest way to move water uphill, a real sewage pipe network, destructible dams (3.5), and a dynamic shallow-water simulation for flood waves and dam breaks (3.3).
 
 ## 8. Reference material
 
@@ -321,7 +324,8 @@ Other procedural generation techniques mentioned
 - **Flow accumulation:** for each vertex, the water from upstream draining through it.
 - **Hydraulic erosion:** simulated water carving terrain by picking up and depositing sediment.
 - **Thermal erosion:** material sliding off slopes steeper than a stability threshold.
-- **Link:** the connection between two neighbouring vertices along a tile side, which water flows along. Dams, weirs and gates block or open links.
+- **Edit layer, effective ground:** the player's changes to the ground's height (dams, canal beds), kept apart from the generated terrain; the effective ground is the two added together, which is what the water reads (3.5).
+- **Link:** the connection between two neighbouring vertices along a tile side, which water flows along. Gates block or open links (3.5).
 - **Water body:** standing water that stores a volume between water ticks: a lake in a closed hollow, or a reservoir behind a dam. It overflows at its spill point once its level reaches its spill level.
 - **Rating curve:** how a river's depth and width grow with its discharge.
 - **Water table:** the underground elevation at which soil becomes saturated.
