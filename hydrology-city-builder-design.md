@@ -76,7 +76,7 @@ The goal is varied land (mountains, plains, valleys, deserts, wetlands), not one
    - **After rounding:** a river vertex left a step above the one before it is lowered, so the bed never rises toward the exit; the channel itself stays flat.
    - **Water:** pit filling treats the river's vertices as outlets, like the map edge, and flow routing sends the river's water along its course, and level ground beside it, such as the channel floor, into it.
 1. **Pit filling.** Noise terrain has many tiny local minima where flow would stop. Fill them (priority-flood or similar) so every vertex drains somewhere. Heights are whole 2 m steps, so the terrain has large flats (terraces, and the filled pits themselves) with no downhill direction; resolve flow across flats (priority-flood with flat resolution, or a tiny epsilon gradient toward the flat's outlet) so water still leaves them.
-2. **D4 flow direction.** Each vertex points to its lowest neighbor among the 4 straight ones (east, north, west, south); on a flat, to a neighbor one step closer to where the flat drops away. Ties between equally good neighbors are broken by a hash of the position, so water favors no direction across the map. Water moves between the same 4 neighbors in every step (pit filling, routing, the surface-water CA), so a river is always connected through tile edges, and a dam or gate on an edge can block it; a diagonal gap between two high vertices does not let water through.
+2. **D4 flow direction.** Each vertex points to its lowest neighbor among the 4 straight ones (east, north, west, south); on a flat, to a neighbor one step closer to where the flat drops away. Ties between equally good neighbors are broken by a hash of the position, so water favors no direction across the map. Water moves between the same 4 neighbors in every step (pit filling, routing, the surface-water CA), so a river is always connected along tile sides, and a dam or gate blocks the links it crosses; a diagonal gap between two high vertices does not let water through.
 3. **Flow accumulation.** Add up the discharge (m³/s) draining through each vertex (process in topological order, not recursively). Each vertex contributes the runoff of one tile of land around it: precipitation minus evaporation, from Turc's formula with the vertex's temperature, so a dry or hot region gathers little water and a wet or cold one a lot. A major river entering at a map edge adds its inflow at the entry vertex, so it and the local streams share one discharge field. A stream runs where discharge reaches that of a brook flowing all year (about 1 L/s, a fixed physical threshold); its width grows with the square root of discharge (about 5 m at 1 m³/s).
 4. **Erosion.** Droplet-based hydraulic erosion (droplets pick up sediment when fast and deposit it when slow) carves valleys along the flow paths. Re-run flow routing afterward.
 5. **Drainage basin IDs.** Flood-fill backward from each river mouth so every tile knows which watershed it belongs to.
@@ -86,12 +86,13 @@ The goal is varied land (mountains, plains, valleys, deserts, wetlands), not one
 
 A cellular-automaton "shallow water" model.
 
-- Each tile stores `terrain_height` (static) and `water_depth` (dynamic). Flow is driven by `surface_height = terrain_height + water_depth`.
+- Each vertex stores `water_depth` (dynamic) on top of its terrain height (static), on the same vertices as every other field, so the water starts exactly where the static hydrology put the river and the lakes, and its surface sits on the terrain mesh's corners. Flow is driven by `surface_height = terrain_height + water_depth`.
+- Gameplay that works per tile (flooding, buildings, farms, wells) reads a tile's water from its four corners through one shared helper, for example the corners' mean depth, or flooded where any corner is wet.
 - Per tick: water flows **down first**, then **sideways to equalize** with its 4 straight neighbors, as in static flow routing (3.2). All moves are written to a second buffer and swapped at the end (in-place updates introduce directional bias).
 - **Stability matters.** Moving the full height difference each tick causes checkerboard oscillation. The fixes are to divide equalization flow by the neighbor count (about 4) and to apply extra damping to very small flows. Treat the CA as a relaxation process that needs damping.
 - **Sources and sinks:** rainfall adds water, evaporation removes it, and the map edge or ocean drains.
-- **Performance:** track an *active set* of tiles (wet, or adjacent to something that changed) instead of iterating the whole map. Tick the water sim at a rate decoupled from rendering.
-- **Optional upgrade:** the "virtual pipes" model (per-edge flow rate with inertia) gives more convincing fast floods and dam breaks, at the cost of more state and tuning. Start with simple mass equalization.
+- **Performance:** track an *active set* of vertices (wet, or next to something that changed) instead of iterating the whole map. Tick the water sim at a rate decoupled from rendering.
+- **Optional upgrade:** the "virtual pipes" model (a flow rate per link, with inertia) gives more convincing fast floods and dam breaks, at the cost of more state and tuning. Start with simple mass equalization.
 
 ### 3.4 Groundwater (slow tick)
 
@@ -105,9 +106,9 @@ A cellular-automaton "shallow water" model.
 
 All of these are edits to what the simulation already reads, not new systems:
 
-- **Dam/weir:** mark edges between tiles as blocked.
+- **Dam/weir:** block the links it crosses, so water cannot pass between the vertices on either side. A dam built along a row of tiles blocks the links running across that row.
 - **Canal:** lower the bed along a player-chosen path so it behaves like a narrow riverbed in the same water sim. A gravity-fed canal must be elevation-monotonic from source to field, which is a real engineering puzzle.
-- **Gate/sluice:** toggles a blocked edge on and off.
+- **Gate/sluice:** opens and closes the links it crosses.
 - **Conservation of mass** means a canal draws real water from its source, so upstream over-use naturally causes downstream scarcity without hand-scripting.
 
 ### 3.6 Irrigation and fertility
@@ -199,20 +200,20 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 *Done when:* valleys and rivers line up, and about 20 seeds look sensible by eye.
 
 ### Phase 3: Surface water simulation
-20. Water depth array and surface height.
+20. Water depth at every vertex, and the water surface height.
 21. Core CA step: down first, then sideways equalization, double buffer.
 22. Damping and minimum-flow threshold.
 23. Sources and sinks.
 24. Initialization from worldgen (rivers full, rest dry).
     - Decide whether closed hollows start dry, filling with rain, or as lakes at their overflow level (FilledHeights). Oxbow lakes (build step 14) only read as oxbows if they start filled.
-25. Active-tile tracking (after the naive version is correct).
+25. Active-vertex tracking (after the naive version is correct).
 26. Water shader.
 27. Headless tests: mass conservation, closed basins settle, no oscillation, determinism.
 
-*Done when:* a river-fed map settles stably, mass is conserved, and dry tiles cost nothing per tick.
+*Done when:* a river-fed map settles stably, mass is conserved, and dry ground costs nothing per tick.
 
 ### Phase 4: Player terraforming of water
-28. Per-edge open/blocked connectivity layer.
+28. Open/blocked connectivity layer: one flag per link.
 29. Dam/weir.
 30. Canal tool with a monotonic-downhill check and placement feedback.
 31. Gate/sluice.
@@ -306,6 +307,7 @@ Other procedural generation techniques mentioned
 - **Flow accumulation:** for each vertex, the water from upstream draining through it.
 - **Hydraulic erosion:** simulated water carving terrain by picking up and depositing sediment.
 - **Thermal erosion:** material sliding off slopes steeper than a stability threshold.
+- **Link:** the connection between two neighbouring vertices along a tile side, which water flows along. Dams, weirs and gates block or open links.
 - **Cellular automaton (CA):** a grid simulation where each cell updates from simple local rules based on its neighbors.
 - **Water table:** the underground elevation at which soil becomes saturated.
 - **Gaining / losing stream:** a stream the water table feeds, versus one that leaks into the aquifer.

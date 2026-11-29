@@ -13,7 +13,7 @@ Elevation and temperature are stored at **vertices** (tile corners), not tile ce
 | Grid | Size | Holds |
 |---|---|---|
 | Vertex grid (`V`) | `(tilesX + 1) × (tilesY + 1)` | `terrainElevationV`, `temperatureV`, `isWaterV`, the optional input `backgroundLiftV`, and the sweep outputs `precipitationV`, `surfaceHumidityV`, `cloudWaterV`, `cloudBaseHeightV`, `cloudBaseElevationV`, `cloudThicknessV`, `fogV` |
-| Tile grid (`T`) | `tilesX × tilesY` | Derived values for consumers that need one value per tile (water cellular automaton, fertility, buildings, biome queries) |
+| Tile grid (`T`) | `tilesX × tilesY` | Derived values for consumers that need one value per tile (fertility, buildings, biome queries) |
 
 Every field name carries its location as a suffix (`V` or `T`), and each grid has its own size and index helper:
 
@@ -470,7 +470,7 @@ The same stores (total water with its vapor and cloud partition, and precipitati
 
 - Run on the **slow tick**, together with the groundwater simulation, not on every simulation step.
 - **Read last tick's values and write to a separate buffer.** A coupling that is always one tick delayed, with small coefficients and damping, cannot blow up or oscillate indefinitely. This is the same pattern as the surface water cellular automaton.
-- Hook into the water simulation: `precipitationV` is converted with `VertexToTile`, scaled by a gameplay constant (`rainDepthScale`) to water depth, and falls into the surface water grid. Evaporation from lakes and canals feeds the water field.
+- Hook into the water simulation: `precipitationV`, scaled by a gameplay constant (`rainDepthScale`) to water depth, falls onto the surface water at each vertex, where the surface water simulation stores its depths. Evaporation from lakes and canals feeds the water field.
 - Seasonal wind reversal and temperature swings fit here, and the surface humidity and cloud-base heatmaps then update over the year.
 
 ## 10. Known limitations
