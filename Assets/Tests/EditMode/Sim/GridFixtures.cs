@@ -24,6 +24,9 @@ namespace Polis.Sim.Tests
             return map;
         }
 
+        /// <summary>Rock of even, middling hardness (0.5) at every vertex of a map the size of elevation.</summary>
+        public static FloatMap EvenRock(FloatMap elevation) => Level(elevation.Size, 0.5f);
+
         /// <summary>A square map of random heights from 0 to 9: rough terrain full of pits, slopes and flats of every shape.</summary>
         public static HeightMap Rough(int tiles, ulong seed)
         {

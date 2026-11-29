@@ -28,7 +28,7 @@ namespace Polis.Sim.Tests.Hydrology
         [TestCaseSource(typeof(GridFixtures), nameof(GridFixtures.Crossings))]
         public void Generate_RunsFromTheEntrySideToTheExitSide(CardinalDirection entry, CardinalDirection exit)
         {
-            var river = RiverPath.Generate(new FloatMap(Size), entry, exit, 20f, 1, Scale);
+            var river = RiverPath.Generate(new FloatMap(Size), GridFixtures.EvenRock(new FloatMap(Size)), entry, exit, 20f, 1, Scale);
 
             Assert.IsTrue(GridFixtures.OnSide(river.Entry.x, river.Entry.y, entry, Size), $"entry {river.Entry}");
             Assert.IsTrue(GridFixtures.OnSide(river.Exit.x, river.Exit.y, exit, Size), $"exit {river.Exit}");
@@ -37,7 +37,7 @@ namespace Polis.Sim.Tests.Hydrology
         [TestCaseSource(typeof(GridFixtures), nameof(GridFixtures.Crossings))]
         public void Generate_TouchesTheEdgeOnlyWhereItEntersAndLeaves(CardinalDirection entry, CardinalDirection exit)
         {
-            var river = RiverPath.Generate(new FloatMap(Size), entry, exit, 20f, 2, Scale);
+            var river = RiverPath.Generate(new FloatMap(Size), GridFixtures.EvenRock(new FloatMap(Size)), entry, exit, 20f, 2, Scale);
 
             for (int i = 1; i < river.Vertices.Count - 1; i++)
                 Assert.IsFalse(Vertices.OnEdge(river.Vertices[i].x, river.Vertices[i].y), $"vertex {i} at {river.Vertices[i]}");
@@ -46,7 +46,7 @@ namespace Polis.Sim.Tests.Hydrology
         [TestCaseSource(typeof(GridFixtures), nameof(GridFixtures.Crossings))]
         public void Generate_StepsStraightFromVertexToVertex_NeverTwiceThroughOne(CardinalDirection entry, CardinalDirection exit)
         {
-            var river = RiverPath.Generate(new FloatMap(Size), entry, exit, 40f, 3, Scale);
+            var river = RiverPath.Generate(new FloatMap(Size), GridFixtures.EvenRock(new FloatMap(Size)), entry, exit, 40f, 3, Scale);
 
             var seen = new HashSet<(int x, int y)>();
             for (int i = 0; i < river.Vertices.Count; i++)
@@ -61,9 +61,9 @@ namespace Polis.Sim.Tests.Hydrology
         [Test]
         public void Generate_SameSeedGivesTheSameCourse_DifferentSeedsDiffer()
         {
-            var a = RiverPath.Generate(new FloatMap(Size), CardinalDirection.West, CardinalDirection.East, 20f, 5, Scale);
-            var b = RiverPath.Generate(new FloatMap(Size), CardinalDirection.West, CardinalDirection.East, 20f, 5, Scale);
-            var c = RiverPath.Generate(new FloatMap(Size), CardinalDirection.West, CardinalDirection.East, 20f, 6, Scale);
+            var a = RiverPath.Generate(new FloatMap(Size), GridFixtures.EvenRock(new FloatMap(Size)), CardinalDirection.West, CardinalDirection.East, 20f, 5, Scale);
+            var b = RiverPath.Generate(new FloatMap(Size), GridFixtures.EvenRock(new FloatMap(Size)), CardinalDirection.West, CardinalDirection.East, 20f, 5, Scale);
+            var c = RiverPath.Generate(new FloatMap(Size), GridFixtures.EvenRock(new FloatMap(Size)), CardinalDirection.West, CardinalDirection.East, 20f, 6, Scale);
 
             CollectionAssert.AreEqual(a.Vertices, b.Vertices);
             CollectionAssert.AreNotEqual(a.Vertices, c.Vertices);
@@ -72,7 +72,7 @@ namespace Polis.Sim.Tests.Hydrology
         [TestCaseSource(typeof(GridFixtures), nameof(GridFixtures.Crossings))]
         public void Generate_TheValleyLineRunsFromEntryToExit(CardinalDirection entry, CardinalDirection exit)
         {
-            var river = RiverPath.Generate(new FloatMap(Size), entry, exit, 20f, 4, Scale);
+            var river = RiverPath.Generate(new FloatMap(Size), GridFixtures.EvenRock(new FloatMap(Size)), entry, exit, 20f, 4, Scale);
 
             var first = river.Valley[0];
             var last = river.Valley[river.Valley.Count - 1];
@@ -100,9 +100,9 @@ namespace Polis.Sim.Tests.Hydrology
             for (int x = 18; x <= 22; x++)
                 ground[x, y] = 40f;
 
-            var river = RiverPath.Generate(ground, CardinalDirection.West, CardinalDirection.East, 20f, 1, Scale);
+            var river = RiverPath.Generate(ground, GridFixtures.EvenRock(ground), CardinalDirection.West, CardinalDirection.East, 20f, 1, Scale);
 
-            var valley = ValleyLine.Generate(ground, CardinalDirection.West, CardinalDirection.East, 1, Scale);
+            var valley = ValleyLine.Generate(ground, GridFixtures.EvenRock(ground), CardinalDirection.West, CardinalDirection.East, Scale);
             CollectionAssert.AreEqual(valley.Points, river.Valley);
             CollectionAssert.AreEqual(valley.Confinement, river.Confinement);
             CollectionAssert.AreEqual(Meanders.Course(valley.Points, valley.Confinement, 20f, 1, Scale, Size), river.Centreline);
@@ -114,12 +114,12 @@ namespace Polis.Sim.Tests.Hydrology
         {
             var least = RiverPath.MinMapSize;
 
-            var river = RiverPath.Generate(new FloatMap(least), CardinalDirection.West, CardinalDirection.East, 20f, 1, Scale);
+            var river = RiverPath.Generate(new FloatMap(least), GridFixtures.EvenRock(new FloatMap(least)), CardinalDirection.West, CardinalDirection.East, 20f, 1, Scale);
 
             Assert.AreEqual(0, river.Entry.x);
             Assert.AreEqual(least.X, river.Exit.x);
-            Assert.Throws<ArgumentException>(() => RiverPath.Generate(new FloatMap(least.X - 1, 20), CardinalDirection.West, CardinalDirection.East, 20f, 1, Scale));
-            Assert.Throws<ArgumentException>(() => RiverPath.Generate(new FloatMap(20, least.Y - 1), CardinalDirection.West, CardinalDirection.East, 20f, 1, Scale));
+            Assert.Throws<ArgumentException>(() => RiverPath.Generate(new FloatMap(least.X - 1, 20), GridFixtures.EvenRock(new FloatMap(least.X - 1, 20)), CardinalDirection.West, CardinalDirection.East, 20f, 1, Scale));
+            Assert.Throws<ArgumentException>(() => RiverPath.Generate(new FloatMap(20, least.Y - 1), GridFixtures.EvenRock(new FloatMap(20, least.Y - 1)), CardinalDirection.West, CardinalDirection.East, 20f, 1, Scale));
         }
 
         [Test]

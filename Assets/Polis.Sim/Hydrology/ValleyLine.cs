@@ -7,7 +7,7 @@ namespace Polis.Sim.Hydrology
     /// <summary>
     /// The line down the middle of a major river's valley: from the lowest ground in the middle of the edge the river
     /// enters by to the lowest in the middle of the edge it leaves by, along the low ground in between, bending in
-    /// curves around hills and, where the ground is level, around ground that is harder to cut, as chosen by a seed. Along it, each point records how confined the valley is there, from open lowland to a cut
+    /// curves around hills and, where the ground is level, around ground that is harder to cut. Along it, each point records how confined the valley is there, from open lowland to a cut
     /// through high ground. All coordinates are vertex coordinates.
     /// </summary>
     internal sealed class ValleyLine
@@ -23,14 +23,11 @@ namespace Polis.Sim.Hydrology
         // How strongly the valley avoids high ground: each metre of height above the lowest ground makes a step this
         // much more costly, as a share of its length, so 0.2 doubles the cost of a step 5 m up.
         private const float CostPerMetreUp = 0.2f;
-        // How hard the ground is to cut varies from place to place, as rock does, so the valley bends even across level
-        // ground: the cost of a step across level ground is scaled by up to this share either way, in patches about
-        // CuttingVariationSize metres across, while climbing costs the same everywhere. Stylistic choices: enough that a
-        // valley across level ground strays by 5 to 25% of a 1.28 km map, without sending it over hills.
+        // How strongly the rock's hardness steers the valley: the cost of a step across level ground is scaled by up
+        // to this share either way, from the softest ground to the hardest, while climbing costs the same everywhere,
+        // so the valley bends even across level ground. A stylistic choice: enough that a valley across level ground
+        // strays by 5 to 25% of a 1.28 km map, without sending it over hills.
         private const float CuttingVariation = 0.8f;
-        private const float CuttingVariationSize = 200f;
-        // Keeps the valley's bends independent of the terrain noise and the meanders while sharing the map's seed.
-        private const ulong SeedSalt = 0x2545F4914F6CDD1DUL;
         // Smoothing of the route, in passes over a window of points to either side: takes out the grid's zigzags so the
         // valley bends in curves.
         private const int SmoothingPasses = 3;
@@ -58,12 +55,15 @@ namespace Polis.Sim.Hydrology
         /// for RiverPath.EdgeMargin tiles and keeps that far from the edges in between.
         /// </summary>
         /// <param name="elevation">Elevation at every vertex in metres; the map must be at least RiverPath.MinMapSize.</param>
-        public static ValleyLine Generate(FloatMap elevation, CardinalDirection entrySide, CardinalDirection exitSide, ulong seed, GridScale scale)
+        /// <param name="hardness">How hard the ground is at every vertex, from 0 (soft) to 1 (hard); the same size as elevation.</param>
+        public static ValleyLine Generate(FloatMap elevation, FloatMap hardness, CardinalDirection entrySide, CardinalDirection exitSide, GridScale scale)
         {
             int margin = RiverPath.EdgeMargin;
             var least = RiverPath.MinMapSize;
             if (!elevation.Size.AtLeast(least))
                 throw new ArgumentException($"A river needs a map of at least {least.X} by {least.Y} tiles.", nameof(elevation));
+            if (hardness.Size.X != elevation.Size.X || hardness.Size.Y != elevation.Size.Y)
+                throw new ArgumentException("Hardness needs one value per vertex of the elevation.", nameof(hardness));
 
             var ground = elevation.Blurred(Math.Max(1, (int)Math.Round(GroundSmoothing / scale.MetersPerTile)));
             var entry = LowestOn(entrySide, ground);
@@ -76,7 +76,7 @@ namespace Polis.Sim.Hydrology
             var end = (x: exit.x + margin * outX, y: exit.y + margin * outY);
 
             var route = new List<(float x, float y)> { entry };
-            foreach (var (x, y) in CheapestRoute(ground, start, end, new Noise(new SimRng(seed ^ SeedSalt).NextULong()), scale)) route.Add((x, y));
+            foreach (var (x, y) in CheapestRoute(ground, hardness, start, end)) route.Add((x, y));
             route.Add(exit);
             var points = Polyline.Resampled(Polyline.Smoothed(route, SmoothingPasses, SmoothingRadius, held: 2), PointSpacing);
 
@@ -118,7 +118,7 @@ namespace Polis.Sim.Hydrology
 
         // The cheapest route from start to end that keeps EdgeMargin away from the map's edge, where a step costs more
         // the higher above the lowest ground it lands and the harder the ground there is to cut.
-        private static List<(int x, int y)> CheapestRoute(FloatMap ground, (int x, int y) start, (int x, int y) end, Noise hardnessNoise, GridScale scale)
+        private static List<(int x, int y)> CheapestRoute(FloatMap ground, FloatMap hardness, (int x, int y) start, (int x, int y) end)
         {
             int margin = RiverPath.EdgeMargin;
             var size = ground.VertexSize;
@@ -129,10 +129,9 @@ namespace Polis.Sim.Hydrology
             {
                 bool awayFromEdge = to.x >= margin && to.y >= margin && to.x <= size.X - 1 - margin && to.y <= size.Y - 1 - margin;
                 if (!awayFromEdge && to != end) return float.PositiveInfinity;
-                float patches = scale.MetersPerTile / CuttingVariationSize;
-                float hardness = 1f + CuttingVariation * (2f * hardnessNoise.Value(to.x * patches, to.y * patches) - 1f);
                 // Hardness varies only what crossing level ground costs; climbing costs the same everywhere.
-                return hardness + CostPerMetreUp * (ground[to.x, to.y] - lowest);
+                float crossing = 1f + CuttingVariation * (2f * hardness[to.x, to.y] - 1f);
+                return crossing + CostPerMetreUp * (ground[to.x, to.y] - lowest);
             }
 
             // Start and end both lie EdgeMargin in from the edge, and every vertex that far in is allowed, so a route

@@ -24,13 +24,14 @@ namespace Polis.Sim.City
             float siteElevation = settings.SiteElevation;
             var terrain = ElevationGenerator.Generate(size, rng, settings.Elevation, siteElevation, CityScale.Grid);
             var elevation = terrain.Elevation;
+            var hardness = RockHardnessGenerator.Generate(size, terrain.Seed, CityScale.Grid);
 
             float inflow = settings.MajorRiver.Inflow;
             RiverPath majorRiver = null;
             if (inflow >= StreamWidth.MinDischarge)
             {
                 float width = StreamWidth.At(inflow);
-                majorRiver = RiverPath.Generate(elevation, settings.MajorRiver.EntrySide, settings.MajorRiver.ExitSide, width, terrain.Seed, CityScale.Grid);
+                majorRiver = RiverPath.Generate(elevation, hardness, settings.MajorRiver.EntrySide, settings.MajorRiver.ExitSide, width, terrain.Seed, CityScale.Grid);
                 elevation = ValleyCarving.Carved(elevation, majorRiver, width, siteElevation, CityScale.Grid);
             }
 
@@ -47,7 +48,7 @@ namespace Polis.Sim.City
             if (majorRiver != null) ownDischarge[majorRiver.Entry.x, majorRiver.Entry.y] += inflow;
             var discharge = FlowAccumulation.Accumulated(flow, ownDischarge);
             
-            return new CityMapState(heights, filledHeights, discharge, StreamWidth.Of(discharge), terrain.Flatness, temperature.Temperature, temperature.TemperatureIndex, precipitation.Precipitation, precipitation.PrecipitationIndex, precipitation.SurfaceHumidity);
+            return new CityMapState(heights, filledHeights, discharge, StreamWidth.Of(discharge), terrain.Flatness, hardness, temperature.Temperature, temperature.TemperatureIndex, precipitation.Precipitation, precipitation.PrecipitationIndex, precipitation.SurfaceHumidity);
         }
     }
 }

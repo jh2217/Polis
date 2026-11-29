@@ -24,7 +24,7 @@ namespace Polis.Sim.Tests.Hydrology
         [TestCaseSource(typeof(GridFixtures), nameof(GridFixtures.Crossings))]
         public void Generate_RunsFromTheEntrySideToTheExitSide(CardinalDirection entry, CardinalDirection exit)
         {
-            var valley = ValleyLine.Generate(new FloatMap(Size), entry, exit, 1, Scale);
+            var valley = ValleyLine.Generate(new FloatMap(Size), GridFixtures.EvenRock(new FloatMap(Size)), entry, exit, Scale);
 
             Assert.IsTrue(GridFixtures.OnSide(valley.Points[0].x, valley.Points[0].y, entry, Size), $"starts at {valley.Points[0]}");
             Assert.IsTrue(GridFixtures.OnSide(valley.Points[valley.Points.Count - 1].x, valley.Points[valley.Points.Count - 1].y, exit, Size), $"ends at {valley.Points[valley.Points.Count - 1]}");
@@ -33,7 +33,7 @@ namespace Polis.Sim.Tests.Hydrology
         [TestCaseSource(typeof(GridFixtures), nameof(GridFixtures.Crossings))]
         public void Generate_KeepsAwayFromTheEdgeExceptWhereItRunsInAndOut(CardinalDirection entry, CardinalDirection exit)
         {
-            var valley = ValleyLine.Generate(new FloatMap(Size), entry, exit, 1, Scale);
+            var valley = ValleyLine.Generate(new FloatMap(Size), GridFixtures.EvenRock(new FloatMap(Size)), entry, exit, Scale);
 
             var along = Polyline.DistancesAlong(valley.Points);
             float length = along[along.Length - 1];
@@ -49,7 +49,7 @@ namespace Polis.Sim.Tests.Hydrology
         [Test]
         public void Generate_PlacesPointsEvenlyAlongTheLine()
         {
-            var valley = ValleyLine.Generate(Ridge(), CardinalDirection.West, CardinalDirection.North, 1, Scale);
+            var valley = ValleyLine.Generate(Ridge(), GridFixtures.EvenRock(Ridge()), CardinalDirection.West, CardinalDirection.North, Scale);
 
             for (int i = 1; i < valley.Points.Count; i++)
                 Assert.LessOrEqual(Polyline.Distance(valley.Points[i - 1], valley.Points[i]), 0.5f + 1e-4f, $"point {i}");
@@ -65,7 +65,7 @@ namespace Polis.Sim.Tests.Hydrology
             for (int x = 15; x <= 25; x++)
                 ground[x, y] = 50f;
 
-            var valley = ValleyLine.Generate(ground, CardinalDirection.West, CardinalDirection.East, 1, Scale);
+            var valley = ValleyLine.Generate(ground, GridFixtures.EvenRock(ground), CardinalDirection.West, CardinalDirection.East, Scale);
 
             foreach (var (x, y) in valley.Points)
                 if (x >= 15f && x <= 25f)
@@ -81,7 +81,7 @@ namespace Polis.Sim.Tests.Hydrology
             for (int x = 0; x <= Size.X; x++)
                 ground[x, y] = Math.Abs(y - 20);
 
-            var valley = ValleyLine.Generate(ground, CardinalDirection.West, CardinalDirection.East, 1, Scale);
+            var valley = ValleyLine.Generate(ground, GridFixtures.EvenRock(ground), CardinalDirection.West, CardinalDirection.East, Scale);
 
             Assert.AreEqual((0f, 20f), valley.Points[0]);
             Assert.AreEqual((40f, 20f), valley.Points[valley.Points.Count - 1]);
@@ -90,7 +90,7 @@ namespace Polis.Sim.Tests.Hydrology
         [Test]
         public void Generate_IsConfinedWhereItCutsThroughHighGround_AndOpenInTheLowland()
         {
-            var valley = ValleyLine.Generate(Ridge(), CardinalDirection.West, CardinalDirection.East, 1, Scale);
+            var valley = ValleyLine.Generate(Ridge(), GridFixtures.EvenRock(Ridge()), CardinalDirection.West, CardinalDirection.East, Scale);
 
             Assert.AreEqual(valley.Points.Count, valley.Confinement.Count);
             float atRidge = 0f;
@@ -106,7 +106,7 @@ namespace Polis.Sim.Tests.Hydrology
         [Test]
         public void Generate_OnLevelGroundIsOpenEverywhere()
         {
-            var valley = ValleyLine.Generate(new FloatMap(Size), CardinalDirection.South, CardinalDirection.East, 1, Scale);
+            var valley = ValleyLine.Generate(new FloatMap(Size), GridFixtures.EvenRock(new FloatMap(Size)), CardinalDirection.South, CardinalDirection.East, Scale);
 
             foreach (float c in valley.Confinement) Assert.AreEqual(0f, c);
         }
@@ -114,7 +114,7 @@ namespace Polis.Sim.Tests.Hydrology
         [Test]
         public void Generate_RejectsAMapTooSmallForARiver()
         {
-            Assert.Throws<ArgumentException>(() => ValleyLine.Generate(new FloatMap(3, 20), CardinalDirection.West, CardinalDirection.East, 1, Scale));
+            Assert.Throws<ArgumentException>(() => ValleyLine.Generate(new FloatMap(3, 20), GridFixtures.EvenRock(new FloatMap(3, 20)), CardinalDirection.West, CardinalDirection.East, Scale));
         }
 
         [Test]
@@ -128,7 +128,7 @@ namespace Polis.Sim.Tests.Hydrology
                 for (int y = 0; y <= size.Y; y++)
                 for (int x = 0; x <= size.X; x++)
                     if (Math.Abs(x * metersPerTile - 200f) <= 20f) ground[x, y] = 40f;
-                return ValleyLine.Generate(ground, CardinalDirection.West, CardinalDirection.East, 1, new GridScale(metersPerTile, 2f));
+                return ValleyLine.Generate(ground, GridFixtures.EvenRock(ground), CardinalDirection.West, CardinalDirection.East, new GridScale(metersPerTile, 2f));
             }
 
             float AtRidge(ValleyLine valley, float metersPerTile)
@@ -147,17 +147,29 @@ namespace Polis.Sim.Tests.Hydrology
         }
 
         [Test]
-        public void Generate_SameSeedGivesTheSameValley_DifferentSeedsBendItDifferently()
+        public void Generate_GoesAroundHardGroundAcrossLevelGround()
         {
-            // On level ground only how hard the ground is to cut, chosen by the seed, bends the valley: on a map of
-            // 1.28 km, several times the size of the patches of harder and softer ground.
-            var level = new FloatMap(128, 128);
-            var a = ValleyLine.Generate(level, CardinalDirection.West, CardinalDirection.East, 3, Scale);
-            var b = ValleyLine.Generate(level, CardinalDirection.West, CardinalDirection.East, 3, Scale);
-            var c = ValleyLine.Generate(level, CardinalDirection.West, CardinalDirection.East, 4, Scale);
+            // Level ground, soft everywhere but for a block of hard rock across the straight way from west to east,
+            // rising from the south edge and leaving soft ground to its north.
+            var level = new FloatMap(Size);
+            var hardness = new FloatMap(Size);
+            for (int y = 0; y <= 18; y++)
+            for (int x = 15; x <= 25; x++)
+                hardness[x, y] = 1f;
 
-            CollectionAssert.AreEqual(a.Points, b.Points);
-            CollectionAssert.AreNotEqual(a.Points, c.Points);
+            var valley = ValleyLine.Generate(level, hardness, CardinalDirection.West, CardinalDirection.East, Scale);
+
+            // Smoothing rounds the route's corners where it bends around the block, so look along the block's middle.
+            foreach (var (x, y) in valley.Points)
+                if (x >= 17f && x <= 23f)
+                    Assert.Greater(y, 18f, $"valley at ({x}, {y}) runs through the hard rock");
+        }
+
+        [Test]
+        public void Generate_RejectsHardnessOfADifferentSize()
+        {
+            Assert.Throws<ArgumentException>(() =>
+                ValleyLine.Generate(new FloatMap(Size), new FloatMap(10, 10), CardinalDirection.West, CardinalDirection.East, Scale));
         }
     }
 }

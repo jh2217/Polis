@@ -207,7 +207,7 @@ namespace Polis.Sim.Tests.Hydrology
             var rng = new SimRng(21);
             var heights = new HeightMap(30, 30);
             for (int i = 0; i < heights.Data.Length; i++) heights.Data[i] = rng.NextInt(10);
-            var river = RiverPath.Generate(heights.ToFloatMap(), CardinalDirection.South, CardinalDirection.West, 30f, 21, new GridScale(10f, 2f));
+            var river = RiverPath.Generate(heights.ToFloatMap(), GridFixtures.EvenRock(heights.ToFloatMap()), CardinalDirection.South, CardinalDirection.West, 30f, 21, new GridScale(10f, 2f));
             heights = RiverBed.Enforced(heights, river.Vertices);
 
             var flow = FlowDirectionGenerator.Generate(PitFilling.Filled(heights, river.Vertices), river.Vertices);

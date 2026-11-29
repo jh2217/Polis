@@ -46,7 +46,7 @@ namespace Polis.Sim.Tests.Hydrology
             var rng = new SimRng(3);
             var ground = new FloatMap(Tiles, Tiles);
             for (int i = 0; i < ground.Data.Length; i++) ground.Data[i] = 50f * rng.NextFloat();
-            var river = RiverPath.Generate(ground, CardinalDirection.South, CardinalDirection.East, 30f, 3, Scale);
+            var river = RiverPath.Generate(ground, GridFixtures.EvenRock(ground), CardinalDirection.South, CardinalDirection.East, 30f, 3, Scale);
 
             var carved = ValleyCarving.Carved(ground, river, 30f, 0f, Scale);
 
@@ -57,7 +57,7 @@ namespace Polis.Sim.Tests.Hydrology
         public void Carved_EveryVertexTheRiverRunsThroughLiesInTheChannel_EvenForANarrowRiver()
         {
             // A 2 m river, far narrower than a tile: its winding course passes between vertices.
-            var river = RiverPath.Generate(Level(50f), CardinalDirection.West, CardinalDirection.North, 2f, 7, Scale);
+            var river = RiverPath.Generate(Level(50f), GridFixtures.EvenRock(Level(50f)), CardinalDirection.West, CardinalDirection.North, 2f, 7, Scale);
 
             var carved = ValleyCarving.Carved(Level(50f), river, 2f, 0f, Scale);
 
@@ -120,7 +120,7 @@ namespace Polis.Sim.Tests.Hydrology
             // A meandering river through ground rising toward its exit: every vertex the water runs through lies at
             // least a height step below the ground there was.
             var ground = RisingEast();
-            var river = RiverPath.Generate(ground, CardinalDirection.West, CardinalDirection.East, ChannelWidth, 5, Scale);
+            var river = RiverPath.Generate(ground, GridFixtures.EvenRock(ground), CardinalDirection.West, CardinalDirection.East, ChannelWidth, 5, Scale);
 
             var carved = ValleyCarving.Carved(ground, river, ChannelWidth, 0f, Scale);
 
@@ -334,7 +334,7 @@ namespace Polis.Sim.Tests.Hydrology
             // lowers the ground, it leaves no slope steeper than 0.6 m per metre that the ground did not already have.
             var size = new MapSize(64, 64);
             var ground = ElevationGenerator.Generate(size, new SimRng(seed), ElevationSettings.Default, 0f, Scale).Elevation;
-            var river = RiverPath.Generate(ground, CardinalDirection.West, CardinalDirection.South, 20f, seed, Scale);
+            var river = RiverPath.Generate(ground, GridFixtures.EvenRock(ground), CardinalDirection.West, CardinalDirection.South, 20f, seed, Scale);
 
             var carved = ValleyCarving.Carved(ground, river, 20f, 0f, Scale);
 

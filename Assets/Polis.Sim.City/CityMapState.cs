@@ -27,6 +27,9 @@ namespace Polis.Sim.City
         /// <summary>Flatness in [0, 1] at every vertex; the generator lets less fine detail through where it is high.</summary>
         public FloatMap Flatness { get; }
 
+        /// <summary>How hard the ground is to wear away at every vertex, from 0 (soft) to 1 (hard).</summary>
+        public FloatMap RockHardness { get; }
+
         /// <summary>Temperature in degrees C at every vertex.</summary>
         public FloatMap Temperature { get; }
 
@@ -53,13 +56,14 @@ namespace Polis.Sim.City
         /// <summary>Highest vertex height in the map, in height steps (see CityScale.MetersPerHeightStep) above its lowest possible ground.</summary>
         public int MaxHeight { get; }
 
-        public CityMapState(HeightMap heights, HeightMap filledHeights, FloatMap discharge, FloatMap streamWidth, FloatMap flatness, FloatMap temperature, FloatMap temperatureIndex, FloatMap precipitation, FloatMap precipitationIndex, FloatMap surfaceHumidity)
+        public CityMapState(HeightMap heights, HeightMap filledHeights, FloatMap discharge, FloatMap streamWidth, FloatMap flatness, FloatMap rockHardness, FloatMap temperature, FloatMap temperatureIndex, FloatMap precipitation, FloatMap precipitationIndex, FloatMap surfaceHumidity)
         {
             Heights = heights ?? throw new ArgumentNullException(nameof(heights));
             FilledHeights = filledHeights ?? throw new ArgumentNullException(nameof(filledHeights));
             Discharge = discharge ?? throw new ArgumentNullException(nameof(discharge));
             StreamWidth = streamWidth ?? throw new ArgumentNullException(nameof(streamWidth));
             Flatness = flatness ?? throw new ArgumentNullException(nameof(flatness));
+            RockHardness = rockHardness ?? throw new ArgumentNullException(nameof(rockHardness));
             Temperature = temperature ?? throw new ArgumentNullException(nameof(temperature));
             TemperatureIndex = temperatureIndex ?? throw new ArgumentNullException(nameof(temperatureIndex));
             Precipitation = precipitation ?? throw new ArgumentNullException(nameof(precipitation));

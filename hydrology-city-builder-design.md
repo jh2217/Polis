@@ -54,6 +54,8 @@ The goal is varied land (mountains, plains, valleys, deserts, wetlands), not one
 
 **Plains.** Generate a second, low-frequency "flatness/roughness" noise field. Use it to scale down the high-frequency octaves where it is high. This is the same principle Minecraft 1.18 uses: a separate field controls how much detail is allowed through, rather than smoothing elevation after the fact. Thermal erosion (material slumping off slopes steeper than a threshold) can clean up leftover bumps.
 
+**Rock hardness.** A third field records how hard the ground is to wear away, at every vertex. Real landscapes are shaped by it: soft rock wears down into valleys and hard rock stands up as ridges, cliffs and outcrops, and soil is thin on hard steep ground and deep where material settles. It comes in patches and, where rock lies in tilted layers, in bands worn into parallel ridges and valleys. Erosion, the major river's valley, soil depth and groundwater all read the same field, so they agree about where the rock is.
+
 **Feature sizes in metres.** Hill spacing and plain size are given in metres, not per map width, so a larger map shows more land at the same scale instead of the same land stretched.
 
 **Climate on the city map.** Temperature is the region's sea-level temperature cooled with height by the standard lapse rate (6.5 °C per km); there is no temperature noise, since real local differences at this scale come from terrain, water and vegetation. Precipitation is the region's annual amount (mm per year) everywhere on the map, and surface humidity is the region's air humidity read against each vertex's ground temperature. Biome indices use fixed scales, the same for every map.
@@ -70,7 +72,7 @@ The goal is varied land (mountains, plains, valleys, deserts, wetlands), not one
    - **Floodplain:** flat, and always wide enough to hold the meander belt. Broad where the valley is open (two channel widths beyond the belt on each side), narrowing to half a channel width beside the channel where it is confined. Both are stylistic choices, not measurements; a regional setting for how broad valleys are can come later.
    - **Channel:** winds along the meandering course, as wide as the river and one height step below the floodplain.
    - **Valley sides:** the ground itself cut down, lowered to the floodplain at its edge and less and less farther out, so nearby hills keep their shape. They flare out at the foot and round off at the top, averaging about 22° where the valley is confined and 7° where it is open (stylistic choices within what real valleys show). Each side reaches as far as the land beside it stands high; where a hill still rises faster than that, the cut settles to about 31°, the slope loose ground holds, so the carving adds no cliffs.
-   - **Bed:** falls gently down the valley (about 0.5 m per km) and lies low enough that the floodplain is nowhere above the ground along the course, so the river cuts through high ground. Where the fall adds up to less than one height step across the map, the floodplain is placed in the middle of a step, so it rounds to one level instead of splitting at a straight line across the valley. The carving's depth does not yet depend on the river's discharge (see build step 16); erosion runs after the carving and can soften it.
+   - **Bed:** falls gently down the valley (about 0.5 m per km) and lies low enough that the floodplain is nowhere above the ground along the course, so the river cuts through high ground. Where the fall adds up to less than one height step across the map, the floodplain is placed in the middle of a step, so it rounds to one level instead of splitting at a straight line across the valley. The carving's depth does not yet depend on the river's discharge (see build step 17); erosion runs after the carving and can soften it.
    - **After rounding:** a river vertex left a step above the one before it is lowered, so the bed never rises toward the exit; the channel itself stays flat.
    - **Water:** pit filling treats the river's vertices as outlets, like the map edge, and flow routing sends the river's water along its course, and level ground beside it, such as the channel floor, into it.
 1. **Pit filling.** Noise terrain has many tiny local minima where flow would stop. Fill them (priority-flood or similar) so every vertex drains somewhere. Heights are whole 2 m steps, so the terrain has large flats (terraces, and the filled pits themselves) with no downhill direction; resolve flow across flats (priority-flood with flat resolution, or a tiny epsilon gradient toward the flat's outlet) so water still leaves them.
@@ -180,82 +182,87 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
     - **Follow-up, looping meanders:** the course is the valley line moved sideways, so it can never curl back into the tight, rounded loops of a highly sinuous river. Vary the course's direction along its length instead (the sine-generated curve, Langbein and Leopold, 1966), and cut a loop off where its neck narrows to about a channel width, as floods do. Only worth it if the current river should loop tightly; oxbow lakes do not need it (next item).
     - **Follow-up, past courses and oxbow lakes:** most oxbow lakes and meander scars on a floodplain are where the river ran before, not cut-offs of its current loops. Generate a few earlier courses across the open floodplain with the same meander code and other seeds, carve short curved stretches of them a little below the floodplain, and seal their ends so pit filling makes them lakes. Not in confined reaches, where real rivers leave none. Gameplay: fertile ground, fishing, stagnant water.
     - **Design decision, how many streams:** with the default climate (800 mm of rain at 15 °C, about 200 mm of runoff a year), a stream flowing all year (1 L/s) needs about 15 ha draining into it, so a 1.28 km map shows only one or two besides the major river. That is roughly right for streams that flow all year; if maps should read as better watered, add a second, lower threshold for streams that run only after rain (shown dry most of the time, filled by the surface water simulation in rain events) rather than lowering the perennial one.
-15. Thermal erosion.
-16. Hydraulic (droplet) erosion, then re-run flow routing.
+15. Rock hardness: a field from 0 (soft) to 1 (hard) at every vertex, generated with the terrain and shared by both maps, in patches about 200 m across. The major river's valley line already reads it, routing around harder ground where the land is level.
+    - **Shape it, judged by renders:** patches broader than the river's meander wavelength (about 500 m instead of 200 m), so the valley bends more gently than the river meanders and the two no longer stack; and bands as well as patches, from noise stretched along one direction, for tilted layers worn into parallel ridges. A regional setting can choose the style (massive granite, layered sandstone, limestone) once there is more than one.
+    - **Erosion reads it:** thermal erosion (step 16) lets hard rock stand steeper than loose ground, giving outcrops and cliffs where it is hard; hydraulic erosion (step 17) wears soft ground faster, so ridges form on hard rock and valleys on soft rock by themselves, rather than only through the valley line's routing.
+    - **Later uses:** soil depth, from hardness, slope and where material settles (thin on steep hard ground, deep at the foot of slopes and on floodplains whatever the rock beneath), for biomes and splat weights (steps 9 and 10), farming, foundations and quarries; and how readily water soaks into the ground, for groundwater (Phase 5).
+    - **Only worth its full form with erosion:** hydraulic erosion is the first cut if scope grows. Without it, leave the field as it is.
+16. Thermal erosion.
+17. Hydraulic (droplet) erosion, then re-run flow routing.
     - **Cutting that depends on discharge:** how deep the major river can cut through high ground, and how strongly its valley line avoids it, should grow with its power (discharge times slope), so a small river winds around hills or pools behind them instead of cutting through. Today the depth does not depend on the inflow at all: on the scene's map a 1 L/s inflow lowers about a quarter of the map and cuts 42 m deep, almost as much as a 20 m³/s river.
     - **Drops on a steeper bed:** a steeper bed may fall several height steps across the map. Put those drops where the valley is most confined, as rapids, keeping the open floodplain flat between them, not where a steady slope happens to cross a rounding boundary: a straight step across a wide floodplain has no natural counterpart. Today the bed falls less than a step on any map shorter than about 4 km, and the carving keeps such a floodplain to one level.
     - **Closed hollows:** erosion should also drain most of the noise terrain's closed hollows. On the scene's map, pit filling finds about 15 of them, covering 8% of the map and up to 18 m deep, where land shaped by running water has few (glacial and limestone country aside). Count them before and after.
-17. Drainage basin IDs.
-18. Map validity check and reroll.
+18. Drainage basin IDs.
+19. Map validity check and reroll.
     - Include a limit on how much of the map lies in closed hollows (lakes once the surface water fills them), in case erosion leaves many.
 
 *Done when:* valleys and rivers line up, and about 20 seeds look sensible by eye.
 
 ### Phase 3: Surface water simulation
-19. Water depth array and surface height.
-20. Core CA step: down first, then sideways equalization, double buffer.
-21. Damping and minimum-flow threshold.
-22. Sources and sinks.
-23. Initialization from worldgen (rivers full, rest dry).
+20. Water depth array and surface height.
+21. Core CA step: down first, then sideways equalization, double buffer.
+22. Damping and minimum-flow threshold.
+23. Sources and sinks.
+24. Initialization from worldgen (rivers full, rest dry).
     - Decide whether closed hollows start dry, filling with rain, or as lakes at their overflow level (FilledHeights). Oxbow lakes (build step 14) only read as oxbows if they start filled.
-24. Active-tile tracking (after the naive version is correct).
-25. Water shader.
-26. Headless tests: mass conservation, closed basins settle, no oscillation, determinism.
+25. Active-tile tracking (after the naive version is correct).
+26. Water shader.
+27. Headless tests: mass conservation, closed basins settle, no oscillation, determinism.
 
 *Done when:* a river-fed map settles stably, mass is conserved, and dry tiles cost nothing per tick.
 
 ### Phase 4: Player terraforming of water
-27. Per-edge open/blocked connectivity layer.
-28. Dam/weir.
-29. Canal tool with a monotonic-downhill check and placement feedback.
-30. Gate/sluice.
-31. Command layer: every player action is a command object (enables undo, save/load, replay).
+28. Per-edge open/blocked connectivity layer.
+29. Dam/weir.
+30. Canal tool with a monotonic-downhill check and placement feedback.
+31. Gate/sluice.
+32. Command layer: every player action is a command object (enables undo, save/load, replay).
 
 *Done when:* you can dam a river, watch a lake fill, divert it down a canal, and close the gate.
 
 ### Phase 5: Groundwater
-32. Aquifer layer data model with vertical permeability.
-33. Initial water table (smoothed, offset terrain).
-34. Slow-tick diffusion.
-35. Recharge, including losing-river behavior.
-36. Springs and marshes where the table meets the surface.
-37. Wells with local drawdown and refill.
-38. Water-table heatmap overlay.
+33. Aquifer layer data model with vertical permeability.
+34. Initial water table (smoothed, offset terrain).
+35. Slow-tick diffusion.
+36. Recharge, including losing-river behavior.
+37. Springs and marshes where the table meets the surface.
+38. Wells with local drawdown and refill.
+39. Water-table heatmap overlay.
 
 *Done when:* a new canal visibly raises the nearby water table and heavy pumping makes neighboring wells fail.
 
 ### Phase 6: Camera and readability
-39. Camera rig: 4-direction rotation, zoom-linked pitch, bounds.
-40. Display-only vertical exaggeration.
-41. Terrain X-ray on focused selection.
-42. Axis-aware focus suggestion (optional).
-43. General overlay toggle framework.
+40. Camera rig: 4-direction rotation, zoom-linked pitch, bounds.
+41. Display-only vertical exaggeration.
+42. Terrain X-ray on focused selection.
+43. Axis-aware focus suggestion (optional).
+44. General overlay toggle framework.
 
 ### Phase 7: Economy loop
-44. Grid occupancy and footprint placement rules.
-45. Data-driven building definitions and placement tool (grey-box prefabs).
-46. Resource and inventory model.
-47. A* pathfinding with terrain and water costs.
-48. Worker agents and a job system (haul, work, eat/drink).
-49. Fertility model reading rainfall, surface water, and water table.
-50. Farms.
-51. One production chain.
-52. Population: housing, water and food needs, growth and decline.
+45. Grid occupancy and footprint placement rules.
+46. Data-driven building definitions and placement tool (grey-box prefabs).
+47. Resource and inventory model.
+48. A* pathfinding with terrain and water costs.
+49. Worker agents and a job system (haul, work, eat/drink).
+50. Fertility model reading rainfall, surface water, and water table.
+51. Farms.
+52. One production chain.
+53. Population: housing, water and food needs, growth and decline.
 
 *Done when:* a settlement can survive or fail depending on its water decisions.
 
 ### Phase 8: Consequences
-53. Pollution field and coverage-radius treatment building.
-54. Pollution transport through surface and groundwater.
-55. Health effects from contaminated water.
-56. Drought and flood events through rainfall modifiers.
+54. Pollution field and coverage-radius treatment building.
+55. Pollution transport through surface and groundwater.
+56. Health effects from contaminated water.
+57. Drought and flood events through rainfall modifiers.
 
 ### Phase 9: Shipping the MVP
-57. Time controls and decoupled tick rates (surface water fast, groundwater slow, economy medium).
-58. Save/load (seed plus command log or state arrays, plus tick counters).
-59. Minimal UI: build menu, resource bar, overlay toggles, tile inspector tooltips.
-60. Tutorial prompts.
-61. Profiling pass (active-set size, per-tick budget, worldgen time).
+58. Time controls and decoupled tick rates (surface water fast, groundwater slow, economy medium).
+59. Save/load (seed plus command log or state arrays, plus tick counters).
+60. Minimal UI: build menu, resource bar, overlay toggles, tile inspector tooltips.
+61. Tutorial prompts.
+62. Profiling pass (active-set size, per-tick budget, worldgen time).
 
 ## 7. Priorities, risks, and cut lines
 

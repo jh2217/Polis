@@ -24,6 +24,7 @@ namespace Polis.Unity.Rendering
             Depressions,
             Discharge,
             Streams,
+            RockHardness,
         }
 
         [Tooltip("Which field colors the terrain. Changing it recolors the current map without regenerating.")]
@@ -56,6 +57,8 @@ namespace Polis.Unity.Rendering
         [SerializeField] private Vector2 streamWidthRange = new Vector2(0f, 2f);
         [Tooltip("Surface humidity colors: low = dry air at ground level, high = saturated (fog).")]
         [SerializeField] private Ramp surfaceHumidityColors = new Ramp(new Color(0.9f, 0.75f, 0.45f), new Color(0.55f, 0.8f, 0.7f), new Color(0.85f, 0.9f, 1f));
+        [Tooltip("Rock hardness colors: low = soft ground, high = hard rock.")]
+        [SerializeField] private Ramp rockHardnessColors = new Ramp(new Color(0.75f, 0.6f, 0.4f), new Color(0.6f, 0.58f, 0.55f), new Color(0.3f, 0.3f, 0.35f));
         [Tooltip("Outline every tile on the terrain. Toggle at runtime from the inspector.")]
         [SerializeField] private bool showGrid = true;
 
@@ -118,6 +121,8 @@ namespace Polis.Unity.Rendering
             {
                 case DebugField.Flatness:
                     return Heatmap.ToTexture(_state.Flatness, flatnessColors.Low, flatnessColors.Mid, flatnessColors.High);
+                case DebugField.RockHardness:
+                    return Heatmap.ToTexture(_state.RockHardness, rockHardnessColors.Low, rockHardnessColors.Mid, rockHardnessColors.High);
                 case DebugField.Temperature:
                     return Heatmap.ToTexture(_state.Temperature, temperatureRange.x, temperatureRange.y, temperatureColors.Low, temperatureColors.Mid, temperatureColors.High);
                 case DebugField.Precipitation:

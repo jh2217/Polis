@@ -7,7 +7,7 @@ namespace Polis.Sim.City.Tests
     public class CityMapStateTests
     {
         private static CityMapState StateOf(HeightMap heights) =>
-            new CityMapState(heights, new HeightMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size),new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size));
+            new CityMapState(heights, new HeightMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size));
 
         [Test]
         public void Size_IsTheHeightMapsSizeInTiles()
@@ -42,19 +42,21 @@ namespace Polis.Sim.City.Tests
             var discharge = new FloatMap(2, 2);
             var streamWidth = new FloatMap(2, 2);
             var flatness = new FloatMap(2, 2);
+            var rockHardness = new FloatMap(2, 2);
             var temperature = new FloatMap(2, 2);
             var temperatureIndex = new FloatMap(2, 2);
             var precipitation = new FloatMap(2, 2);
             var precipitationIndex = new FloatMap(2, 2);
             var surfaceHumidity = new FloatMap(2, 2);
 
-            var state = new CityMapState(heights, filledHeights, discharge, streamWidth, flatness, temperature, temperatureIndex, precipitation, precipitationIndex, surfaceHumidity);
+            var state = new CityMapState(heights, filledHeights, discharge, streamWidth, flatness, rockHardness, temperature, temperatureIndex, precipitation, precipitationIndex, surfaceHumidity);
 
             Assert.AreSame(heights, state.Heights);
             Assert.AreSame(filledHeights, state.FilledHeights);
             Assert.AreSame(discharge, state.Discharge);
             Assert.AreSame(streamWidth, state.StreamWidth);
             Assert.AreSame(flatness, state.Flatness);
+            Assert.AreSame(rockHardness, state.RockHardness);
             Assert.AreSame(temperature, state.Temperature);
             Assert.AreSame(temperatureIndex, state.TemperatureIndex);
             Assert.AreSame(precipitation, state.Precipitation);
@@ -68,16 +70,17 @@ namespace Polis.Sim.City.Tests
             var h = new HeightMap(2, 2);
             var f = new FloatMap(2, 2);
 
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(null, h, f, f, f, f, f, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, null, f, f, f, f, f, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, null, f, f, f, f, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, null, f, f, f, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, null, f, f, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, f, null, f, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, f, f, null, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, f, f, f, null, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, f, f, f, f, null, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, f, f, f, f, f, null));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(null, h, f, f, f, f, f, f, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, null, f, f, f, f, f, f, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, null, f, f, f, f, f, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, null, f, f, f, f, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, null, f, f, f, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, f, null, f, f, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, f, f, null, f, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, f, f, f, null, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, f, f, f, f, null, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, f, f, f, f, f, null, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, f, f, f, f, f, f, null));
         }
     }
 }

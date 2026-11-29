@@ -24,6 +24,7 @@ namespace Polis.Sim.City.Tests
             int vertices = 21 * 13;
             Assert.AreEqual(vertices, state.Heights.Data.Length);
             Assert.AreEqual(vertices, state.Flatness.Data.Length);
+            Assert.AreEqual(vertices, state.RockHardness.Data.Length);
             Assert.AreEqual(vertices, state.Temperature.Data.Length);
             Assert.AreEqual(vertices, state.PrecipitationIndex.Data.Length);
             Assert.AreEqual(vertices, state.SurfaceHumidity.Data.Length);
@@ -46,6 +47,7 @@ namespace Polis.Sim.City.Tests
 
             CollectionAssert.AreEqual(a.Heights.Data, b.Heights.Data);
             CollectionAssert.AreEqual(a.Flatness.Data, b.Flatness.Data);
+            CollectionAssert.AreEqual(a.RockHardness.Data, b.RockHardness.Data);
             CollectionAssert.AreEqual(a.Temperature.Data, b.Temperature.Data);
             CollectionAssert.AreNotEqual(a.Heights.Data, c.Heights.Data);
             CollectionAssert.AreNotEqual(a.Temperature.Data, c.Temperature.Data);

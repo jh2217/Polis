@@ -13,7 +13,7 @@ namespace Polis.Sim.Tests.Hydrology
             var rng = new SimRng(seed);
             var heights = new HeightMap(30, 30);
             for (int i = 0; i < heights.Data.Length; i++) heights.Data[i] = rng.NextInt(10);
-            var river = RiverPath.Generate(heights.ToFloatMap(), CardinalDirection.West, CardinalDirection.North, 30f, seed, new GridScale(10f, 2f));
+            var river = RiverPath.Generate(heights.ToFloatMap(), GridFixtures.EvenRock(heights.ToFloatMap()), CardinalDirection.West, CardinalDirection.North, 30f, seed, new GridScale(10f, 2f));
             return (heights, river);
         }
 

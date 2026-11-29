@@ -68,10 +68,11 @@ namespace Polis.Sim.Hydrology
         /// of exitSide, meandering as chosen by seed.
         /// </summary>
         /// <param name="elevation">Elevation at every vertex in metres; the map must be at least MinMapSize.</param>
+        /// <param name="hardness">How hard the ground is at every vertex, from 0 (soft) to 1 (hard); the same size as elevation.</param>
         /// <param name="channelWidth">The river's width in metres, which sets how widely it meanders.</param>
-        public static RiverPath Generate(FloatMap elevation, CardinalDirection entrySide, CardinalDirection exitSide, float channelWidth, ulong seed, GridScale scale)
+        public static RiverPath Generate(FloatMap elevation, FloatMap hardness, CardinalDirection entrySide, CardinalDirection exitSide, float channelWidth, ulong seed, GridScale scale)
         {
-            var valley = ValleyLine.Generate(elevation, entrySide, exitSide, seed, scale);
+            var valley = ValleyLine.Generate(elevation, hardness, entrySide, exitSide, scale);
             var centreline = Meanders.Course(valley.Points, valley.Confinement, channelWidth, seed, scale, elevation.Size);
             return new RiverPath(centreline, valley.Points, Meanders.Swing(channelWidth, scale), valley.Confinement);
         }
