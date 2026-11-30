@@ -27,20 +27,6 @@ namespace Polis.Sim.Tests.Climate
         }
 
         [Test]
-        public void Generate_AWetterRegionGetsAHigherPrecipitationIndex()
-        {
-            var dry = ClimateSettings.Default;
-            dry.AnnualPrecipitation = 300f;
-            var wet = dry;
-            wet.AnnualPrecipitation = 2000f;
-
-            var dryIndex = PrecipitationGenerator.Generate(UniformTemperature(10f), dry).PrecipitationIndex;
-            var wetIndex = PrecipitationGenerator.Generate(UniformTemperature(10f), wet).PrecipitationIndex;
-
-            Assert.Greater(wetIndex[0, 0], dryIndex[0, 0]);
-        }
-
-        [Test]
         public void Generate_SurfaceHumidity_IsTheAirHumidityWhereTheGroundIsAtSeaLevelTemperature()
         {
             var climate = ClimateSettings.Default;

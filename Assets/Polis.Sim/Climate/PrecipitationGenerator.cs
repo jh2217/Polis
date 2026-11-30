@@ -4,8 +4,7 @@ using Polis.Sim.Grids;
 namespace Polis.Sim.Climate
 {
     /// <summary>
-    /// Builds the precipitation field, a precipitation index in [0, 1] derived from it (see ClimateIndex), and the
-    /// humidity of the air at ground level. Across a map a few km wide, rain comes from weather far larger than the
+    /// Builds the precipitation field and the humidity of the air at ground level. Across a map a few km wide, rain comes from weather far larger than the
     /// map, so every vertex gets the region's AnnualPrecipitation. The region's air reads more humid over colder
     /// ground, which can hold less water.
     /// </summary>
@@ -16,15 +15,12 @@ namespace Polis.Sim.Climate
         {
             /// <summary>Precipitation at each vertex, in mm per year.</summary>
             public readonly FloatMap Precipitation;
-            /// <summary>Precipitation mapped to [0, 1] (see ClimateIndex.PrecipitationIndexOf).</summary>
-            public readonly FloatMap PrecipitationIndex;
             /// <summary>Relative humidity of the air at ground level at each vertex, in [0, 1]; 1 means fog.</summary>
             public readonly FloatMap SurfaceHumidity;
 
-            public Result(FloatMap precipitation, FloatMap precipitationIndex, FloatMap surfaceHumidity)
+            public Result(FloatMap precipitation, FloatMap surfaceHumidity)
             {
                 Precipitation = precipitation;
-                PrecipitationIndex = precipitationIndex;
                 SurfaceHumidity = surfaceHumidity;
             }
         }
@@ -40,7 +36,7 @@ namespace Polis.Sim.Climate
                 precipitation.Data[i] = climate.AnnualPrecipitation;
                 surfaceHumidity.Data[i] = SurfaceHumidityAt(temperature.Data[i], climate);
             }
-            return new Result(precipitation, ClimateIndex.PrecipitationIndexOf(precipitation), surfaceHumidity);
+            return new Result(precipitation, surfaceHumidity);
         }
 
         // The relative humidity of the region's air over ground at the given temperature: the air holds the water of

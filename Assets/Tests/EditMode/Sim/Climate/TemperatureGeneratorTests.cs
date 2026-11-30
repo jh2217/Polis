@@ -18,13 +18,11 @@ namespace Polis.Sim.Tests.Climate
         }
 
         [Test]
-        public void Generate_HasOneTemperaturePerVertex_AndTheIndexIsInUnitRange()
+        public void Generate_HasOneTemperaturePerVertex()
         {
             var result = TemperatureGenerator.Generate(SlopedMap(24, 10), 0f, ClimateSettings.Default, Scale);
 
             Assert.AreEqual(25 * 25, result.Temperature.Data.Length);
-            Assert.AreEqual(25 * 25, result.TemperatureIndex.Data.Length);
-            foreach (float v in result.TemperatureIndex.Data) Assert.That(v, Is.InRange(0f, 1f));
         }
 
         [Test]
@@ -38,14 +36,6 @@ namespace Polis.Sim.Tests.Climate
             for (int y = 0; y < map.VertexSize.Y; y++)
             for (int x = 0; x < map.VertexSize.X; x++)
                 Assert.AreEqual(TemperatureGenerator.TemperatureAtElevation(map[x, y] * Scale.MetersPerHeightStep, climate), temperature[x, y], 1e-5f);
-        }
-
-        [Test]
-        public void Generate_TheIndexIsTheClimateIndexOfTheTemperature()
-        {
-            var result = TemperatureGenerator.Generate(SlopedMap(24, 10), 0f, ClimateSettings.Default, Scale);
-
-            CollectionAssert.AreEqual(ClimateIndex.TemperatureIndexOf(result.Temperature).Data, result.TemperatureIndex.Data);
         }
 
         [Test]

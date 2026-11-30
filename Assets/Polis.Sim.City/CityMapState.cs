@@ -47,16 +47,10 @@ namespace Polis.Sim.City
         /// <summary>Temperature in degrees C at every vertex.</summary>
         public FloatMap Temperature { get; }
 
-        /// <summary>Temperature index in [0, 1] at every vertex, from cold to hot: Temperature on a fixed scale.</summary>
-        public FloatMap TemperatureIndex { get; }
-
         /// <summary>
         /// Precipitation at every vertex, in mm per year: the region's precipitation, the same across a city map.
         /// </summary>
         public FloatMap Precipitation { get; }
-
-        /// <summary>Precipitation index in [0, 1] at every vertex, from dry to wet: Precipitation on a fixed scale.</summary>
-        public FloatMap PrecipitationIndex { get; }
 
         /// <summary>
         /// Relative humidity in [0, 1] of the air at ground level at every vertex. Cold ground reads more humid than warm
@@ -70,7 +64,7 @@ namespace Polis.Sim.City
         /// <summary>Highest vertex height in the map, in height steps (see CityScale.MetersPerHeightStep) above its lowest possible ground.</summary>
         public int MaxHeight { get; }
 
-        internal CityMapState(HeightMap heights, HeightMap filledHeights, FloatMap discharge, FloatMap localDischarge, FlowDirections flow, IReadOnlyList<(int x, int y)> riverCourse, FloatMap streamWidth, FloatMap flatness, FloatMap rockHardness, FloatMap temperature, FloatMap temperatureIndex, FloatMap precipitation, FloatMap precipitationIndex, FloatMap surfaceHumidity)
+        internal CityMapState(HeightMap heights, HeightMap filledHeights, FloatMap discharge, FloatMap localDischarge, FlowDirections flow, IReadOnlyList<(int x, int y)> riverCourse, FloatMap streamWidth, FloatMap flatness, FloatMap rockHardness, FloatMap temperature, FloatMap precipitation, FloatMap surfaceHumidity)
         {
             Heights = heights ?? throw new ArgumentNullException(nameof(heights));
             FilledHeights = filledHeights ?? throw new ArgumentNullException(nameof(filledHeights));
@@ -82,9 +76,7 @@ namespace Polis.Sim.City
             Flatness = flatness ?? throw new ArgumentNullException(nameof(flatness));
             RockHardness = rockHardness ?? throw new ArgumentNullException(nameof(rockHardness));
             Temperature = temperature ?? throw new ArgumentNullException(nameof(temperature));
-            TemperatureIndex = temperatureIndex ?? throw new ArgumentNullException(nameof(temperatureIndex));
             Precipitation = precipitation ?? throw new ArgumentNullException(nameof(precipitation));
-            PrecipitationIndex = precipitationIndex ?? throw new ArgumentNullException(nameof(precipitationIndex));
             SurfaceHumidity = surfaceHumidity ?? throw new ArgumentNullException(nameof(surfaceHumidity));
             foreach (int h in heights.Data)
                 if (h > MaxHeight) MaxHeight = h;

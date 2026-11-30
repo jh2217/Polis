@@ -26,7 +26,7 @@ namespace Polis.Sim.City.Tests
             Assert.AreEqual(vertices, state.Flatness.Data.Length);
             Assert.AreEqual(vertices, state.RockHardness.Data.Length);
             Assert.AreEqual(vertices, state.Temperature.Data.Length);
-            Assert.AreEqual(vertices, state.PrecipitationIndex.Data.Length);
+            Assert.AreEqual(vertices, state.Precipitation.Data.Length);
             Assert.AreEqual(vertices, state.SurfaceHumidity.Data.Length);
         }
 

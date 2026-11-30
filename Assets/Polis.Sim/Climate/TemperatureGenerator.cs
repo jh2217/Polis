@@ -3,9 +3,8 @@ using Polis.Sim.Grids;
 namespace Polis.Sim.Climate
 {
     /// <summary>
-    /// Builds a temperature field in degrees C, and a temperature index in [0, 1] derived from it (see ClimateIndex).
-    /// Across a map a few km wide the region's temperature only changes with height: the air cools by
-    /// Atmosphere.CoolingPerKilometer as the ground rises.
+    /// Builds a temperature field in degrees C. Across a map a few km wide the region's temperature only changes with
+    /// height: the air cools by Atmosphere.CoolingPerKilometer as the ground rises.
     /// </summary>
     internal static class TemperatureGenerator
     {
@@ -14,13 +13,10 @@ namespace Polis.Sim.Climate
         {
             /// <summary>Temperature at each vertex, in degrees C.</summary>
             public readonly FloatMap Temperature;
-            /// <summary>Temperature mapped to [0, 1] (see ClimateIndex.TemperatureIndexOf).</summary>
-            public readonly FloatMap TemperatureIndex;
 
-            public Result(FloatMap temperature, FloatMap temperatureIndex)
+            public Result(FloatMap temperature)
             {
                 Temperature = temperature;
-                TemperatureIndex = temperatureIndex;
             }
         }
 
@@ -34,7 +30,7 @@ namespace Polis.Sim.Climate
             for (int y = 0; y < temperature.VertexSize.Y; y++)
             for (int x = 0; x < temperature.VertexSize.X; x++)
                 temperature[x, y] = TemperatureAtElevation(siteElevation + heights[x, y] * scale.MetersPerHeightStep, climate);
-            return new Result(temperature, ClimateIndex.TemperatureIndexOf(temperature));
+            return new Result(temperature);
         }
 
         /// <summary>The temperature in degrees C at the given elevation in metres above sea level: sea level cooled by the lapse rate.</summary>
