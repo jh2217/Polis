@@ -1,6 +1,7 @@
 using System;
 using Polis.Sim.Edits;
 using Polis.Sim.Grids;
+using Polis.Sim.Hydrology;
 using Polis.Sim.Water;
 
 namespace Polis.Sim.City
@@ -38,7 +39,7 @@ namespace Polis.Sim.City
             Map = map ?? throw new ArgumentNullException(nameof(map));
             Gates = new Gates(map.Size);
             Ground = map.Heights;
-            _water = new SurfaceWater(map.Heights, map.FilledHeights, map.Flow, map.LocalDischarge, map.Precipitation, map.Temperature, CityScale.Grid, Gates);
+            _water = WaterOn(map.Heights, map.FilledHeights, map.Flow);
             _water.StartAtBalance();
         }
 
@@ -59,7 +60,7 @@ namespace Polis.Sim.City
             var oldGround = Ground;
             Ground = Edits.Applied(Map.Heights);
             var hydrology = CityHydrology.Of(Map.Heights, Ground, Map.RiverCourse, Map.LocalDischarge);
-            var water = new SurfaceWater(Ground, hydrology.Filled, hydrology.Flow, Map.LocalDischarge, Map.Precipitation, Map.Temperature, CityScale.Grid, Gates);
+            var water = WaterOn(Ground, hydrology.Filled, hydrology.Flow);
 
             foreach (var body in old.Bodies.All)
             {
@@ -116,5 +117,10 @@ namespace Polis.Sim.City
                 surface.Data[i] = Ground.Data[i] + depth.Data[i] / CityScale.MetersPerHeightStep;
             return surface;
         }
+
+        // New, empty surface water on the given ground and its drainage. Everything else it takes (the map's sources,
+        // its climate, the city's scale and the gates) is the same for every ground, so it is set in this one place.
+        private SurfaceWater WaterOn(HeightMap ground, HeightMap filled, FlowDirections flow) =>
+            new SurfaceWater(ground, filled, flow, Map.LocalDischarge, Map.Precipitation, Map.Temperature, CityScale.Grid, Gates);
     }
 }
