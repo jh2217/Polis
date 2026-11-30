@@ -291,6 +291,17 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 - **World map:** terrain and static hydrology at world scale with the shared algorithms, the wind-sweep climate, then site selection feeding the city map's regional climate and river inflow.
 - **Future doors left open:** underground construction (qanats as underground irrigation tunnels are a natural first use), pumps and waterwheels as the historically honest way to move water uphill, a real sewage pipe network, destructible dams (3.5), and a dynamic shallow-water simulation for flood waves and dam breaks (3.3).
 
+### Known limitations
+
+Shortcuts the code takes on purpose, each with where it stops being right and when it needs fixing. Remove an entry when it is fixed.
+
+- **Entry valley closed by a guess.** While a dam cuts the major river's course (3.5), the edge vertices around the river's entry stop draining off the map. They are found by walking along the edge from the entry until the ground rises above the dam's crest, or more than one step above the entry (assuming the generated channel lies one step below its floodplain), whichever is higher. On a low, flat edge the walk can take in other streams' outlets too, which then also stop draining. Defensible, since the reservoir would cover them, but it is a guess about ground beyond the map. *Revisit* if generation changes the channel's depth below its floodplain, or a map shows a stream wrongly held back at the edge.
+- **The course above a cut is not forced.** Above a dam the major river's course is ordinary ground, and its water follows the slope rather than the generated course. This never shows today: the generated channel lies level along its whole length (one bed height on every map probed), so even a weir one step high floods the whole course above it back to the entry. *Fix* (keep the course above a reservoir forced) if generation ever gives the channel a gradient.
+- **A removed dam empties in one tick.** The water a body no longer holds after a recompute is all released in the next tick, so the pulse's peak (about 110 m³/s for a 340,000 m³ reservoir on the scene's map) is set by the tick's length, not by any breach. *Fix* with dam failure (post-MVP, 3.5): spread the release over the ticks the breach takes to widen.
+- **Bad gates are skipped silently, or not caught at all.** A gate whose inlet lies in no water body, or whose outlet lies in the same body, passes nothing, without any error. One whose water drains back into its own body by way of the rivers is not detected, and only pumps water round in a circle. *Fix* in the gate tool (step 31): refuse all three.
+- **Gate water arrives an hour late, and can overshoot between lakes.** A gate's water flows on from its outlet in the tick after it passes, and the water at the outlet is read as it stands during the tick (before or after that lake's own update, by drainage order). So a large gate between two lakes can leave the upper one lower than the lower, by up to two ticks' flow. Negligible at realistic rates on lakes of real size. *Revisit* if gates between lakes become common.
+- **Settling ignores gates.** Starting at the balance level (step 24) is only for a newly generated map, which has no gates. *Fix* at save/load (step 59): save the water's stored volumes and released water as they are, never settle a loaded map again.
+
 ## 8. Reference material
 
 Terrain and noise
