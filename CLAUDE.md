@@ -57,6 +57,11 @@
 - Make a `Polis.Sim` type or member `public` only when `Polis.Unity` uses it or it appears in a public signature (e.g. a settings struct inside `CityMapSettings`); make pipeline internals such as generators and their helpers `internal`. The same goes for `Polis.Sim.City`. `Polis.Sim`'s internals are visible to `Polis.Sim.City` and to both test assemblies, and `Polis.Sim.City`'s to its tests, through `InternalsVisibleTo` in each assembly's `AssemblyInfo.cs`, so never widen access just for a test.
 - Keep domain logic in production code even if only tests use it so far; move code into the tests only when it just builds fixtures or eases assertions.
 
+## Design doc
+
+- In `hydrology-city-builder-design.md`, split a bullet into a one-line lead and sub-bullets when it holds several separate points (the why, the numbers, the *Fix* or *Revisit*) that run together; a long bullet or paragraph that makes one connected argument can stay whole.
+- Never follow a sub-list with an unbulleted indented line: Markdown joins it onto the last sub-bullet. Make it a bullet of its own, at the level it belongs to.
+
 ## Changing these conventions
 
 - After adding or changing a rule in this file, check the code against the rule as finally worded, not against an earlier draft of it from the discussion: a check written for the draft can skip exactly what the final wording added. Fix what breaks the rule, or name the exceptions left.
