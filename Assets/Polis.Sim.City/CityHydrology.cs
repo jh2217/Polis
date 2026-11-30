@@ -42,15 +42,16 @@ namespace Polis.Sim.City
         /// <summary>The hydrology of the ground, at the city map's scale.</summary>
         /// <param name="terrain">The generated terrain, in height steps.</param>
         /// <param name="ground">The ground the water lies on (the effective ground), in height steps; the terrain when nothing is edited.</param>
-        /// <param name="riverCourse">The major river's vertices from entry to exit; empty without one.</param>
-        /// <param name="riverEntrySide">The edge of the map the major river enters by.</param>
+        /// <param name="riverCourse">The major river's vertices from entry to exit, the entry on the map's edge; empty without one.</param>
         /// <param name="localDischarge">The water each vertex adds, in m3/s: its runoff, and the major river's inflow at its entry.</param>
-        public static Result Of(HeightMap terrain, HeightMap ground, IReadOnlyList<(int x, int y)> riverCourse, CardinalDirection riverEntrySide,
-            FloatMap localDischarge)
+        /// <exception cref="ArgumentException">The course's entry is not on the map's edge.</exception>
+        public static Result Of(HeightMap terrain, HeightMap ground, IReadOnlyList<(int x, int y)> riverCourse, FloatMap localDischarge)
         {
+            if (riverCourse.Count > 0 && !ground.VertexSize.OnEdge(riverCourse[0].x, riverCourse[0].y))
+                throw new ArgumentException("The major river's course must enter on the map's edge.", nameof(riverCourse));
             var (course, cutHeight) = DrainingCourse(terrain, ground, riverCourse);
             bool cut = course.Count < riverCourse.Count;
-            var closedEdge = cut ? EntryValley(ground, riverCourse[0], riverEntrySide, cutHeight) : null;
+            var closedEdge = cut ? EntryValley(ground, riverCourse[0], cutHeight) : null;
 
             var filled = PitFilling.Filled(ground, course, closedEdge);
             var flow = FlowDirectionGenerator.Generate(filled, course, closedEdge);
@@ -80,16 +81,17 @@ namespace Polis.Sim.City
 
         // The valley on the edge where the river enters: its entry vertex, and the edge vertices either side of it out
         // to where the ground first rises above `height` steps, or more than a step above the entry (the channel lies a
-        // step below the floodplain), whichever is higher.
-        private static List<(int x, int y)> EntryValley(HeightMap ground, (int x, int y) entry, CardinalDirection side, int height)
+        // step below the floodplain), whichever is higher. Either side means every way along the edge from the entry:
+        // the two ways along its side, or along both sides from a corner.
+        private static List<(int x, int y)> EntryValley(HeightMap ground, (int x, int y) entry, int height)
         {
             var vertices = ground.VertexSize;
-            var (outX, outY) = side.Step();
             int highest = Math.Max(ground[entry.x, entry.y] + 1, height);
             var floor = new List<(int x, int y)> { entry };
-            // Along the edge: both ways at right angles to the step out of the map.
-            foreach (var (dx, dy) in new[] { (outY, outX), (-outY, -outX) })
+            foreach (var direction in CardinalDirections.All)
             {
+                var (dx, dy) = direction.Step();
+                if (!vertices.Contains(entry.x + dx, entry.y + dy) || !vertices.OnEdge(entry.x + dx, entry.y + dy)) continue;
                 int x = entry.x + dx, y = entry.y + dy;
                 while (vertices.Contains(x, y) && ground[x, y] <= highest)
                 {

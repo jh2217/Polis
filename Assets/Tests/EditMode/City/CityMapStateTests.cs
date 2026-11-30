@@ -9,7 +9,7 @@ namespace Polis.Sim.City.Tests
     public class CityMapStateTests
     {
         private static CityMapState StateOf(HeightMap heights) =>
-            new CityMapState(heights, new HeightMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FlowDirections(heights.Size), new List<(int x, int y)>(), CardinalDirection.West, new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size));
+            new CityMapState(heights, new HeightMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FlowDirections(heights.Size), new List<(int x, int y)>(), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size), new FloatMap(heights.Size));
 
         [Test]
         public void Size_IsTheHeightMapsSizeInTiles()
@@ -54,7 +54,7 @@ namespace Polis.Sim.City.Tests
             var precipitationIndex = new FloatMap(2, 2);
             var surfaceHumidity = new FloatMap(2, 2);
 
-            var state = new CityMapState(heights, filledHeights, discharge, localDischarge, flow, riverCourse, CardinalDirection.South, streamWidth, flatness, rockHardness, temperature, temperatureIndex, precipitation, precipitationIndex, surfaceHumidity);
+            var state = new CityMapState(heights, filledHeights, discharge, localDischarge, flow, riverCourse, streamWidth, flatness, rockHardness, temperature, temperatureIndex, precipitation, precipitationIndex, surfaceHumidity);
 
             Assert.AreSame(heights, state.Heights);
             Assert.AreSame(filledHeights, state.FilledHeights);
@@ -62,7 +62,6 @@ namespace Polis.Sim.City.Tests
             Assert.AreSame(localDischarge, state.LocalDischarge);
             Assert.AreSame(flow, state.Flow);
             Assert.AreSame(riverCourse, state.RiverCourse);
-            Assert.AreEqual(CardinalDirection.South, state.RiverEntrySide);
             Assert.AreSame(streamWidth, state.StreamWidth);
             Assert.AreSame(flatness, state.Flatness);
             Assert.AreSame(rockHardness, state.RockHardness);
@@ -81,20 +80,20 @@ namespace Polis.Sim.City.Tests
             var d = new FlowDirections(new MapSize(2, 2));
             var e = new List<(int x, int y)>();
 
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(null, h, f, f, d, e, CardinalDirection.West, f, f, f, f, f, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, null, f, f, d, e, CardinalDirection.West, f, f, f, f, f, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, null, f, d, e, CardinalDirection.West, f, f, f, f, f, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, null, d, e, CardinalDirection.West, f, f, f, f, f, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, null, e, CardinalDirection.West, f, f, f, f, f, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, null, CardinalDirection.West, f, f, f, f, f, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, e, CardinalDirection.West, null, f, f, f, f, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, e, CardinalDirection.West, f, null, f, f, f, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, e, CardinalDirection.West, f, f, null, f, f, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, e, CardinalDirection.West, f, f, f, null, f, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, e, CardinalDirection.West, f, f, f, f, null, f, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, e, CardinalDirection.West, f, f, f, f, f, null, f, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, e, CardinalDirection.West, f, f, f, f, f, f, null, f));
-            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, e, CardinalDirection.West, f, f, f, f, f, f, f, null));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(null, h, f, f, d, e, f, f, f, f, f, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, null, f, f, d, e, f, f, f, f, f, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, null, f, d, e, f, f, f, f, f, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, null, d, e, f, f, f, f, f, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, null, e, f, f, f, f, f, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, null, f, f, f, f, f, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, e, null, f, f, f, f, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, e, f, null, f, f, f, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, e, f, f, null, f, f, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, e, f, f, f, null, f, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, e, f, f, f, f, null, f, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, e, f, f, f, f, f, null, f, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, e, f, f, f, f, f, f, null, f));
+            Assert.Throws<ArgumentNullException>(() => new CityMapState(h, h, f, f, d, e, f, f, f, f, f, f, f, null));
         }
     }
 }

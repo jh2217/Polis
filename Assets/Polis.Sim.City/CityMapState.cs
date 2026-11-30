@@ -35,9 +35,6 @@ namespace Polis.Sim.City
         /// <summary>The major river's vertices from where it enters to where it leaves; empty without a major river.</summary>
         internal IReadOnlyList<(int x, int y)> RiverCourse { get; }
 
-        /// <summary>The edge of the map the major river enters by.</summary>
-        internal CardinalDirection RiverEntrySide { get; }
-
         /// <summary>The width in metres of the stream or river at every vertex, or 0 where none runs.</summary>
         public FloatMap StreamWidth { get; }
 
@@ -73,7 +70,7 @@ namespace Polis.Sim.City
         /// <summary>Highest vertex height in the map, in height steps (see CityScale.MetersPerHeightStep) above its lowest possible ground.</summary>
         public int MaxHeight { get; }
 
-        internal CityMapState(HeightMap heights, HeightMap filledHeights, FloatMap discharge, FloatMap localDischarge, FlowDirections flow, IReadOnlyList<(int x, int y)> riverCourse, CardinalDirection riverEntrySide, FloatMap streamWidth, FloatMap flatness, FloatMap rockHardness, FloatMap temperature, FloatMap temperatureIndex, FloatMap precipitation, FloatMap precipitationIndex, FloatMap surfaceHumidity)
+        internal CityMapState(HeightMap heights, HeightMap filledHeights, FloatMap discharge, FloatMap localDischarge, FlowDirections flow, IReadOnlyList<(int x, int y)> riverCourse, FloatMap streamWidth, FloatMap flatness, FloatMap rockHardness, FloatMap temperature, FloatMap temperatureIndex, FloatMap precipitation, FloatMap precipitationIndex, FloatMap surfaceHumidity)
         {
             Heights = heights ?? throw new ArgumentNullException(nameof(heights));
             FilledHeights = filledHeights ?? throw new ArgumentNullException(nameof(filledHeights));
@@ -81,7 +78,6 @@ namespace Polis.Sim.City
             LocalDischarge = localDischarge ?? throw new ArgumentNullException(nameof(localDischarge));
             Flow = flow ?? throw new ArgumentNullException(nameof(flow));
             RiverCourse = riverCourse ?? throw new ArgumentNullException(nameof(riverCourse));
-            RiverEntrySide = riverEntrySide;
             StreamWidth = streamWidth ?? throw new ArgumentNullException(nameof(streamWidth));
             Flatness = flatness ?? throw new ArgumentNullException(nameof(flatness));
             RockHardness = rockHardness ?? throw new ArgumentNullException(nameof(rockHardness));

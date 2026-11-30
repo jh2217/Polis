@@ -58,7 +58,7 @@ namespace Polis.Sim.City
             var old = _water;
             var oldGround = Ground;
             Ground = Edits.Applied(Map.Heights);
-            var hydrology = CityHydrology.Of(Map.Heights, Ground, Map.RiverCourse, Map.RiverEntrySide, Map.LocalDischarge);
+            var hydrology = CityHydrology.Of(Map.Heights, Ground, Map.RiverCourse, Map.LocalDischarge);
             var water = new SurfaceWater(Ground, hydrology.Filled, hydrology.Flow, Map.LocalDischarge, Map.Precipitation, Map.Temperature, CityScale.Grid, Gates);
 
             foreach (var body in old.Bodies.All)

@@ -45,10 +45,10 @@ namespace Polis.Sim.City
             var runoff = Runoff.Of(precipitation.Precipitation, temperature.Temperature);
             var localDischarge = FlowAccumulation.LocalDischarge(runoff, CityScale.Grid);
             if (majorRiver != null) localDischarge[majorRiver.Entry.x, majorRiver.Entry.y] += inflow;
-            var water = CityHydrology.Of(heights, heights, riverCourse, settings.MajorRiver.EntrySide, localDischarge);
+            var water = CityHydrology.Of(heights, heights, riverCourse, localDischarge);
             var discharge = water.Discharge;
 
-            return new CityMapState(heights, water.Filled, discharge, localDischarge, water.Flow, riverCourse, settings.MajorRiver.EntrySide, StreamChannel.WidthOf(discharge), terrain.Flatness, hardness, temperature.Temperature, temperature.TemperatureIndex, precipitation.Precipitation, precipitation.PrecipitationIndex, precipitation.SurfaceHumidity);
+            return new CityMapState(heights, water.Filled, discharge, localDischarge, water.Flow, riverCourse, StreamChannel.WidthOf(discharge), terrain.Flatness, hardness, temperature.Temperature, temperature.TemperatureIndex, precipitation.Precipitation, precipitation.PrecipitationIndex, precipitation.SurfaceHumidity);
         }
     }
 }
