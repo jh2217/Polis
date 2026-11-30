@@ -8,7 +8,8 @@ namespace Polis.Sim.City
 {
     /// <summary>
     /// The water on a city map: its rivers, streams and lakes, at the city's scale. Starts settled, with every lake
-    /// at its balance level and the rivers carrying their discharge; each Tick advances it by one hour of game time.
+    /// at its balance level and the rivers carrying their discharge; each Tick advances it by a season of game time
+    /// (SurfaceWater.TickSeconds).
     /// The water lies on the effective ground, the generated terrain with the player's edits (Edits) applied; after
     /// changing them, Recompute. Gates (Gates) let water out of the lakes; changes to them take effect from the next
     /// Tick, with no Recompute.
@@ -43,15 +44,15 @@ namespace Polis.Sim.City
             _water.StartAtBalance();
         }
 
-        /// <summary>Advances the water by one hour of game time.</summary>
+        /// <summary>Advances the water by a season of game time (SurfaceWater.TickSeconds).</summary>
         public void Tick() => _water.Tick();
 
         /// <summary>
         /// Brings the water up to date with Edits: works the water bodies and drainage out again on the new
         /// effective ground (CityHydrology), and moves the water standing in the old bodies over. Water standing at a
         /// vertex goes into the new body that holds that vertex, however much that body can hold, so a body that holds
-        /// less than before (a dam lowered) spills the rest in the next tick; water at a vertex no body holds any more
-        /// flows on from there in the next tick. No water is lost or made. The rivers show at once; nothing else moves
+        /// less than before (a dam lowered) spills the rest within the next tick; water at a vertex no body holds any
+        /// more flows on from there over the next tick. No water is lost or made. The rivers show at once; nothing else moves
         /// until the next Tick.
         /// </summary>
         internal void Recompute()

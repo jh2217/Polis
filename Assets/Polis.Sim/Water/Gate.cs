@@ -4,10 +4,10 @@ namespace Polis.Sim.Water
 {
     /// <summary>
     /// A gate or sluice: a passage through or around a dam, from its inlet, a vertex in a water body, to its outlet, a
-    /// vertex outside that body. Each water tick it lets the body's water out at up to its rate, but only the water
-    /// standing above both its sill and the water at its outlet, so it never drains the body below either and never
-    /// pushes water uphill. Water passes one way only, from inlet to outlet, and flows on from the outlet in the next
-    /// tick. Its sill and rate can be changed at any time; the water follows from the next tick.
+    /// vertex outside that body. Over each water tick it lets the body's water out at up to its rate, a mean over the
+    /// tick, but only the water standing above both its sill and the water at its outlet, so it never drains the body
+    /// below either and never pushes water uphill. Water passes one way only, from inlet to outlet, and flows on from
+    /// the outlet within the same tick. Its sill and rate can be changed at any time; the water follows from the next tick.
     /// </summary>
     internal sealed class Gate
     {

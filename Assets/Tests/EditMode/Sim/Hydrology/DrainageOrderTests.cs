@@ -51,5 +51,38 @@ namespace Polis.Sim.Tests.Hydrology
             Assert.Throws<ArgumentException>(() => DrainageOrder.Of(new[] { 3, -1 }));
             Assert.Throws<ArgumentException>(() => DrainageOrder.Of(new[] { -2 }));
         }
+
+        [Test]
+        public void TryOf_PutsEveryNodeAfterAllTheNodesFlowingOrLinkedIntoIt()
+        {
+            // Two chains, 0 -> 1 -> 2 and 3 -> 4 -> 5, with links from 4 to 0 and from 2 to 5 (as a gate's water
+            // flowing from a body to an outlet on another branch).
+            int[] downstream = { 1, 2, -1, 4, 5, -1 };
+            var links = new[] { (4, 0), (2, 5) };
+
+            Assert.IsTrue(DrainageOrder.TryOf(downstream, links, out int[] order));
+
+            CollectionAssert.AreEquivalent(new[] { 0, 1, 2, 3, 4, 5 }, order);
+            var position = new int[downstream.Length];
+            for (int k = 0; k < order.Length; k++) position[order[k]] = k;
+            for (int i = 0; i < downstream.Length; i++)
+                if (downstream[i] >= 0) Assert.Less(position[i], position[downstream[i]], $"{i} comes after {downstream[i]}");
+            foreach (var (from, to) in links) Assert.Less(position[from], position[to], $"{from} comes after {to}, which it links to");
+        }
+
+        [Test]
+        public void TryOf_ALinkClosingACircle_IsFalse()
+        {
+            // 0 -> 1 -> 2, and a link from 2 back to 0.
+            Assert.IsFalse(DrainageOrder.TryOf(new[] { 1, 2, -1 }, new[] { (2, 0) }, out int[] order));
+            Assert.IsNull(order);
+        }
+
+        [Test]
+        public void TryOf_RejectsALinkToOrFromANodeThatDoesNotExist()
+        {
+            Assert.Throws<ArgumentException>(() => DrainageOrder.TryOf(new[] { -1, -1 }, new[] { (0, 2) }, out _));
+            Assert.Throws<ArgumentException>(() => DrainageOrder.TryOf(new[] { -1, -1 }, new[] { (-1, 0) }, out _));
+        }
     }
 }

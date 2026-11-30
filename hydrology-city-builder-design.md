@@ -88,7 +88,7 @@ The goal is varied land (mountains, plains, valleys, deserts, wetlands), not one
 Rivers and streams are discharge flowing along the static drainage network (3.2); standing water lives in water bodies that store a volume. Nothing moves water between individual vertices tick by tick.
 
 - **Water tick:** a season of game time, a quarter of a year.
-  - What the player decides (building a dam, opening a gate, digging a canal) plays out over seasons and years, and so does what matters to a pre-industrial economy: spring floods, summer low water, irrigation, frozen mills. A tick is cheap at any length (on the scene's map, an hourly tick took 0.09 ms and a seasonal one 0.2 ms), so the season is chosen for gameplay, not cost.
+  - What the player decides (building a dam, opening a gate, digging a canal) plays out over seasons and years, and so does what matters to a pre-industrial economy: spring floods, summer low water, irrigation, frozen mills. A tick is cheap at any length (on the scene's map, about 0.1 ms whether it stands for an hour or a season), so the season is chosen for gameplay, not cost.
   - Everything fast settles well within a season: water crosses a city map of a few km in minutes, a reservoir on the major river fills in hours (about 5 h for 340,000 m³ at 20 m³/s), and a small hollow in days to weeks. So the rivers carry no water over from one tick to the next, and all water passes within the tick in drainage order, including what bodies spill and gates release.
   - Only water bodies (and groundwater, 3.4) store water between ticks, and only the slow ones change visibly from season to season: the larger lakes take decades to fill from their catchments, and dry basins never fill.
   - Each season can later carry its own weather (step 57); until then, all four use the annual means.
@@ -98,7 +98,7 @@ Rivers and streams are discharge flowing along the static drainage network (3.2)
   - its spill point (where it overflows);
   - a curve from stored volume to water level, from the ground beneath it.
 - **Each water tick,** a body's volume at the season's end is solved for, not stepped forward:
-  - The end volume is the one at which what the body started with, plus the season's inflow, less the season's evaporation from the area it covers *at that volume* (the open-water rate times that area) and what its gates pass (3.5), comes out the same. Evaporation only grows as the lake spreads, so that volume is unique, and bisection on the body's curve finds it. Its level follows from the curve.
+  - The end volume is the one at which what the body started with, plus the season's inflow, less the season's evaporation from the area it covers *at that volume* (the open-water rate times that area) and what its gates pass (3.5), comes out the same. Evaporation only grows as the lake spreads, so that volume is unique. The net inflow only changes where the water reaches another vertex's ground or a gate's floor, so walking up those volumes finds it exactly, without iterating. Its level follows from the curve.
   - If even a full body would gain, it ends the season full, and the excess flows out at its spill point into the network within the tick.
   - A body that fills within a season ends it at its steady state; one that takes years moves the right way each season, without overshooting, however long the tick. Stepping the volume forward instead (the season's inflow less the evaporation over the area at its start) overshoots a lake whose area changes much within the step: on the scene's map, 10 of 60 bodies swung up and down instead of settling, and 31 in a semi-arid climate.
   - Until a body is full nothing passes downstream, so a reservoir that takes years to fill starves the river below it meanwhile; one on the major river fills within its first season.
@@ -297,7 +297,7 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 
 ### Phase 9: Shipping the MVP
 58. Time controls and tick rates (surface water and groundwater each season; the economy's own rate set here).
-59. Save/load (seed plus command log or state arrays, plus tick counters).
+59. Save/load (seed plus command log or state arrays, plus tick counters). Save the water's stored volumes as they are; never settle a loaded map again (step 24), which would lose a reservoir still filling.
 60. Minimal UI: build menu, resource bar, overlay toggles, tile inspector tooltips.
 61. Tutorial prompts.
 62. Profiling pass (recompute time after edits, per-tick budget, worldgen time).
@@ -329,14 +329,10 @@ Shortcuts the code takes on purpose, each with where it stops being right and wh
 - **Bad gates are skipped silently, or not caught at all.** A gate whose inlet lies in no water body, or whose outlet lies in the same body, passes nothing, without any error. One whose water drains back into its own body by way of the rivers is not detected, and only pumps water round in a circle. *Fix* in the gate tool (step 31): refuse all three.
 - **A gate between two lakes can overshoot.** The water at a gate's outlet is read as it stands when the gate's own body is solved: for an outlet lake further down the drainage order, its level at the season's start.
   - So in one season a large gate can draw the upper lake down to the lower lake's old level while the lower one rises above it, by as much as that season's inflow raises it.
-  - A gate whose outlet drains into a body earlier in the drainage order delivers its water a season late.
-  - *Revisit* if gates between lakes become common: solve the two lakes together.
-- **Settling ignores gates.** Starting at the balance level (step 24) is only for a newly generated map, which has no gates. *Fix* with the seasonal tick below, which makes settling the tick's own solve with no limit on its length, gates included; and at save/load (step 59), save the water's stored volumes as they are, never settle a loaded map again.
-- **The water still ticks hourly.** The code predates the seasonal tick (3.3):
-  - `SurfaceWater.TickSeconds` is an hour, and each body's volume is stepped forward with the evaporation over the area at the tick's start.
-  - Water a body spills flows on within the tick, but gate releases and water released after a recompute flow on in the next, so a removed dam empties in one hour (about 110 m³/s for a 340,000 m³ reservoir on the scene's map).
-  - It agrees with the seasonal design to within 5 cm of level over 30 years, so nothing built on it is wrong; it just takes 2,190 ticks to run a season (about 0.2 s on the scene's map).
-  - *Fix* before the dam tool's game clock (step 29): a season's tick with the implicit solve, spills and releases within the tick, and settling as the same solve.
+  - Where gates send water round in a circle (a gate whose water drains back into its own body, or two lakes gated into each other), no order puts every outlet after its gate's body, and a gate whose outlet comes first sends its water on a season late.
+  - The circles are only among the gates that *could* pass water. A gate never passes water below its cutoff and natural flow runs downhill, so the water actually flowing at any moment runs strictly from higher water to lower, and can never come back round: two gates between the same lakes never both pass, and nor does a gate against the natural flow while the water it would pump against is spilling.
+  - *Fix* in the gate tool (step 31): link in the drainage order only the gates that can pass at the season's start (their lake above their cutoff), which leaves no circles. A gate's water is then late only when its lake reaches its cutoff, or two lakes' levels cross, during the season.
+  - *Revisit* if gates between lakes become common: solve the two lakes together, as one node in the drainage order, which removes both the overshoot and the late water. Model the gates between them as one connection with a rate, flowing from the higher lake to the lower; with a flow f between them, each lake is the single-lake solve, and bisection on f finds where their levels meet, or the full rate if they never do. Chains of more than two lakes need nested solves or iteration.
 - **The views show the ground and drainage as generated.** `CityMapState` holds the terrain and its hydrology as generated, and `CityWater` keeps its own effective ground and hydrology, which change with every Recompute.
   - The Unity side reads the first: `TerrainView` builds the terrain mesh and grid from `state.Heights`, and its Elevation, Depressions, Discharge and Streams debug views from the state's heights, filled heights, discharge and stream width; `WaterView` lays the water over `state.Heights`.
   - Nothing edits the ground in the scene yet, so nothing shows wrong. Once something does, a dam stays invisible, the water floats over or sinks into the dam's ground, and the debug views show the river as it ran before.

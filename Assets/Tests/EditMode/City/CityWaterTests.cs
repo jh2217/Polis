@@ -60,7 +60,7 @@ namespace Polis.Sim.City.Tests
             var water = new CityWater(map);
             var before = water.Depth();
 
-            for (int tick = 0; tick < 24; tick++) water.Tick();
+            for (int tick = 0; tick < 4; tick++) water.Tick();
 
             var after = water.Depth();
             for (int i = 0; i < after.Data.Length; i++)
@@ -118,9 +118,9 @@ namespace Polis.Sim.City.Tests
         }
 
         [Test]
-        public void Recompute_ADamAcrossTheRiver_HoldsItBack_UntilItsReservoirSpillsOverTheCrest()
+        public void Recompute_ADamAcrossTheRiver_HoldsBackWhatFillsItsReservoir_ThenTheRiverRunsOnOverTheCrest()
         {
-            // A small river, so that filling its reservoir on this small map takes many hours.
+            // A small river, which still fills its reservoir within the first season.
             var map = MapWithRiver(1f);
             var water = new CityWater(map);
             var dam = DamAcrossTheRiver(map);
@@ -136,17 +136,20 @@ namespace Polis.Sim.City.Tests
             Assert.AreEqual(dam.Height, reservoir.SpillLevel);
 
             water.Tick();
-            Assert.Less(water.Surface.OutflowLastTick, 0.2f, "the river still runs off the map while its reservoir fills");
-            int hours = 1;
-            for (; hours < 24 * 30 && water.Surface.SpillOf(reservoir) <= 0; hours++) water.Tick();
-            Assert.Less(hours, 24 * 30, "the reservoir never filled");
-            Assert.AreEqual(dam.Height * CityScale.MetersPerHeightStep, water.Surface.LevelOf(reservoir), 1e-4f);
-            for (int tick = 0; tick < 24; tick++) water.Tick();
-            Assert.AreEqual(1f, water.Surface.OutflowLastTick, 0.2f, "once full, the river runs on over the dam");
+            Assert.AreEqual(dam.Height * CityScale.MetersPerHeightStep, water.Surface.LevelOf(reservoir), 1e-4f, "the reservoir did not fill");
+            Assert.Greater(water.Surface.SpillOf(reservoir), 0f);
+            float filling = water.Surface.OutflowLastTick;
+            double held = (AllTheWater(water) - before) / SurfaceWater.TickSeconds;
+            Assert.Greater(held, 0.0);
+            water.Tick();
+            float full = water.Surface.OutflowLastTick;
+            Assert.AreEqual(1f, full, 0.2f, "once full, the river runs on over the dam");
+            // The lake covers the same ground in both seasons, so the only difference is what filled it.
+            Assert.AreEqual(full - held, filling, 1e-4, "the first season's outflow less what the reservoir held back");
         }
 
         [Test]
-        public void Recompute_RemovingTheDam_ReleasesItsReservoir_AndBringsBackTheWaterAsItWas()
+        public void Recompute_RemovingTheDam_ReleasesItsReservoirWithinTheSeason_AndBringsBackTheWaterAsItWas()
         {
             var map = MapWithRiver(20f);
             var water = new CityWater(map);
@@ -154,7 +157,7 @@ namespace Polis.Sim.City.Tests
             var dam = DamAcrossTheRiver(map);
             water.Edits.Add(dam);
             water.Recompute();
-            for (int tick = 0; tick < 24 * 30; tick++) water.Tick();
+            for (int tick = 0; tick < 4; tick++) water.Tick();
             double before = AllTheWater(water);
 
             water.Edits.Remove(dam);
@@ -163,14 +166,18 @@ namespace Polis.Sim.City.Tests
             Assert.AreEqual(before, AllTheWater(water), before * 1e-9, "the recompute made or lost water");
             Assert.AreEqual(bodies, water.Surface.Bodies.All.Count);
             CollectionAssert.AreEqual(map.Heights.Data, water.Ground.Data);
+            double released = water.Surface.ReleasedVolume;
+            Assert.Greater(released, 0.0, "nothing released the reservoir's water");
             water.Tick();
-            Assert.Greater(water.Surface.OutflowLastTick, 25f, "the reservoir runs off as one pulse");
+            Assert.AreEqual(0.0, water.Surface.ReleasedVolume);
+            Assert.Less(AllTheWater(water), before - 0.9 * released, "the reservoir's water did not run off within the season");
+            Assert.AreEqual(20f, water.Surface.OutflowLastTick, 0.5f);
             water.Tick();
             Assert.AreEqual(20f, water.Surface.OutflowLastTick, 0.5f);
         }
 
         [Test]
-        public void Tick_AGateThroughTheDam_LetsItsRateDownTheRiverWhileTheReservoirFills()
+        public void Tick_AGateThroughTheDam_LetsItsRateDownTheRiverWithinTheSeason()
         {
             var map = MapWithRiver(1f);
             var water = new CityWater(map);
@@ -180,20 +187,19 @@ namespace Polis.Sim.City.Tests
             water.Recompute();
             var reservoir = water.Surface.Bodies.At(gate.Inlet.x, gate.Inlet.y);
             Assert.IsNotNull(reservoir);
+            double before = AllTheWater(water);
 
-            // The gate's water flows on from below the dam a tick after it passes; the land below the dam adds a little.
-            water.Tick();
             water.Tick();
             Assert.AreEqual(0.5f, water.Surface.GateFlowOf(gate), 1e-4f);
-            Assert.AreEqual(0.5f, water.Surface.OutflowLastTick, 0.2f, "the gate's water does not run on down the river");
-            Assert.AreEqual(0f, water.Surface.SpillOf(reservoir));
-
-            int hours = 2;
-            for (; hours < 24 * 60 && water.Surface.SpillOf(reservoir) <= 0; hours++) water.Tick();
-            Assert.Less(hours, 24 * 60, "the reservoir never filled");
-            for (int tick = 0; tick < 24; tick++) water.Tick();
+            float first = water.Surface.OutflowLastTick;
+            double held = (AllTheWater(water) - before) / SurfaceWater.TickSeconds;
+            water.Tick();
             Assert.AreEqual(0.5f, water.Surface.GateFlowOf(gate), 1e-4f);
+            Assert.Greater(water.Surface.SpillOf(reservoir), 0f, "the reservoir never filled");
             Assert.AreEqual(1f, water.Surface.OutflowLastTick, 0.2f, "once full, the whole river runs on");
+            // The gate's water leaves the map in the season it passes, so the first season loses only what filled the
+            // reservoir.
+            Assert.AreEqual(water.Surface.OutflowLastTick - held, first, 1e-4);
         }
 
         [Test]
