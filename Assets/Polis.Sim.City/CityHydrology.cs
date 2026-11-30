@@ -1,0 +1,104 @@
+using System;
+using System.Collections.Generic;
+using Polis.Sim.Grids;
+using Polis.Sim.Hydrology;
+
+namespace Polis.Sim.City
+{
+    /// <summary>
+    /// The city map's static hydrology from its ground: pit filling, flow routing and the discharge of every vertex. Map
+    /// generation runs it on the generated terrain; the water reruns it on the effective ground (terrain plus the
+    /// player's edits), so both follow the same rules.
+    ///
+    /// The major river's course drains as an outlet and its water follows the course. A dam across the course (a course
+    /// vertex raised above the terrain by an edit) cuts it: only the course below the last cut
+    /// still drains and steers the water, and the ground above it is ordinary ground, where a reservoir can form. While
+    /// the course is cut, the valley where the river enters, on the map's edge, does not drain either, up to the height
+    /// of the most upstream cut (a dam's crest): beyond the edge stands more of the same reservoir, so it cannot run out
+    /// of the map there.
+    /// </summary>
+    internal static class CityHydrology
+    {
+        /// <summary>The hydrology of the ground.</summary>
+        internal sealed class Result
+        {
+            /// <summary>The ground with every depression filled to its overflow level, in height steps.</summary>
+            public HeightMap Filled { get; }
+
+            /// <summary>The direction water flows from every vertex.</summary>
+            public FlowDirections Flow { get; }
+
+            /// <summary>The water flowing through every vertex, in m3/s: the local discharge gathered along the flow.</summary>
+            public FloatMap Discharge { get; }
+
+            public Result(HeightMap filled, FlowDirections flow, FloatMap discharge)
+            {
+                Filled = filled;
+                Flow = flow;
+                Discharge = discharge;
+            }
+        }
+
+        /// <summary>The hydrology of the ground, at the city map's scale.</summary>
+        /// <param name="terrain">The generated terrain, in height steps.</param>
+        /// <param name="ground">The ground the water lies on (the effective ground), in height steps; the terrain when nothing is edited.</param>
+        /// <param name="riverCourse">The major river's vertices from entry to exit; empty without one.</param>
+        /// <param name="riverEntrySide">The edge of the map the major river enters by.</param>
+        /// <param name="localDischarge">The water each vertex adds, in m3/s: its runoff, and the major river's inflow at its entry.</param>
+        public static Result Of(HeightMap terrain, HeightMap ground, IReadOnlyList<(int x, int y)> riverCourse, CardinalDirection riverEntrySide,
+            FloatMap localDischarge)
+        {
+            var (course, cutHeight) = DrainingCourse(terrain, ground, riverCourse);
+            bool cut = course.Count < riverCourse.Count;
+            var closedEdge = cut ? EntryValley(ground, riverCourse[0], riverEntrySide, cutHeight) : null;
+
+            var filled = PitFilling.Filled(ground, course, closedEdge);
+            var flow = FlowDirectionGenerator.Generate(filled, course, closedEdge);
+            return new Result(filled, flow, FlowAccumulation.Accumulated(flow, localDischarge));
+        }
+
+        // The part of the river's course that still drains: everything below its last cut, where a course vertex is
+        // raised above the terrain; the whole course if uncut. And the height in height steps of the most upstream cut
+        // (a dam's crest), which holds back the water reaching the entry.
+        private static (IReadOnlyList<(int x, int y)> draining, int cutHeight) DrainingCourse(HeightMap terrain, HeightMap ground,
+            IReadOnlyList<(int x, int y)> course)
+        {
+            int first = 0;
+            int? upstreamCut = null;
+            for (int i = 0; i < course.Count; i++)
+            {
+                var (x, y) = course[i];
+                if (ground[x, y] <= terrain[x, y]) continue;
+                first = i + 1;
+                upstreamCut = upstreamCut ?? ground[x, y];
+            }
+            if (first == 0) return (course, 0);
+            var draining = new List<(int x, int y)>();
+            for (int i = first; i < course.Count; i++) draining.Add(course[i]);
+            return (draining, upstreamCut ?? 0);
+        }
+
+        // The valley on the edge where the river enters: its entry vertex, and the edge vertices either side of it out
+        // to where the ground first rises above `height` steps, or more than a step above the entry (the channel lies a
+        // step below the floodplain), whichever is higher.
+        private static List<(int x, int y)> EntryValley(HeightMap ground, (int x, int y) entry, CardinalDirection side, int height)
+        {
+            var vertices = ground.VertexSize;
+            var (outX, outY) = side.Step();
+            int highest = Math.Max(ground[entry.x, entry.y] + 1, height);
+            var floor = new List<(int x, int y)> { entry };
+            // Along the edge: both ways at right angles to the step out of the map.
+            foreach (var (dx, dy) in new[] { (outY, outX), (-outY, -outX) })
+            {
+                int x = entry.x + dx, y = entry.y + dy;
+                while (vertices.Contains(x, y) && ground[x, y] <= highest)
+                {
+                    floor.Add((x, y));
+                    x += dx;
+                    y += dy;
+                }
+            }
+            return floor;
+        }
+    }
+}

@@ -18,15 +18,19 @@ namespace Polis.Sim.Hydrology
     /// </summary>
     internal static class PitFilling
     {
-        private static readonly (int dx, int dy)[] Neighbors =
-            CardinalDirections.All.ToArray().Select(d => d.Step()).ToArray();
+        private static readonly CardinalDirection[] Neighbors = CardinalDirections.All.ToArray();
 
         /// <summary>A new map with every depression in heights filled to its overflow level; elsewhere the heights are unchanged.</summary>
         /// <param name="outlets">
         /// Vertices besides the map's edge where water leaves, such as a major river's, which carries it off the map;
         /// ground draining to one is not a depression. None if null.
         /// </param>
-        public static HeightMap Filled(HeightMap heights, IEnumerable<(int x, int y)> outlets = null)
+        /// <param name="closedEdge">
+        /// Vertices on the map's edge where water does not leave, because more water stands beyond them (where a
+        /// river comes in); every edge vertex is an outlet if null.
+        /// </param>
+        public static HeightMap Filled(HeightMap heights, IEnumerable<(int x, int y)> outlets = null,
+            IEnumerable<(int x, int y)> closedEdge = null)
         {
             var filled = new HeightMap(heights.Size);
             if (heights.Data.Length == 0) return filled;
@@ -44,10 +48,11 @@ namespace Polis.Sim.Hydrology
                 (buckets[level - lowest] ??= new Queue<int>()).Enqueue(i);
             }
 
-            // Water leaves the map at its edge, so every edge vertex drains as it is.
+            // Water leaves the map at its edge, so every edge vertex drains as it is, but for a closed one.
+            var closed = new HashSet<(int x, int y)>(closedEdge ?? Enumerable.Empty<(int x, int y)>());
             for (int y = 0; y < size.Y; y++)
             for (int x = 0; x < size.X; x++)
-                if (size.OnEdge(x, y))
+                if (size.OnEdge(x, y) && !closed.Contains((x, y)))
                     Reach(x, y, heights[x, y]);
             if (outlets != null)
                 foreach (var (x, y) in outlets)
@@ -65,8 +70,9 @@ namespace Polis.Sim.Hydrology
                     int i = queue.Dequeue();
                     int x = i % size.X;
                     int y = i / size.X;
-                    foreach (var (dx, dy) in Neighbors)
+                    foreach (var direction in Neighbors)
                     {
+                        var (dx, dy) = direction.Step();
                         int nx = x + dx;
                         int ny = y + dy;
                         if (!heights.InBounds(nx, ny) || reached[heights.Index(nx, ny)]) continue;

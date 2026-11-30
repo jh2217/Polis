@@ -14,8 +14,10 @@ namespace Polis.Sim.Hydrology
     /// A major river's water follows the river's own course from vertex to vertex, whatever the ground beside it, and
     /// level ground beside the river, such as its flat channel, drains into it.
     ///
-    /// Takes heights with every depression filled (see PitFilling, given the river's vertices as outlets), so that
-    /// every flat has a way out. Works on vertices and height steps, at any scale.
+    /// Water never leaves the map from a closed edge vertex.
+    ///
+    /// Takes heights with every depression filled (see PitFilling, given the river's vertices as outlets and the same
+    /// closed edge), so that every flat has a way out. Works on vertices and height steps, at any scale.
     /// </summary>
     internal static class FlowDirectionGenerator
     {
@@ -27,13 +29,16 @@ namespace Polis.Sim.Hydrology
         /// A major river's vertices from entry to exit, each a straight step from the last; water at each flows to the
         /// next, and leaves the map at the last. None if null.
         /// </param>
+        /// <param name="closedEdge">Vertices on the map's edge where water does not leave the map; none if null.</param>
         /// <exception cref="ArgumentException">A depression in filledHeights has not been filled, or the river takes a step that is not to a neighbour.</exception>
-        public static FlowDirections Generate(HeightMap filledHeights, IReadOnlyList<(int x, int y)> river = null)
+        public static FlowDirections Generate(HeightMap filledHeights, IReadOnlyList<(int x, int y)> river = null,
+            IEnumerable<(int x, int y)> closedEdge = null)
         {
             var heights = filledHeights;
             var size = heights.VertexSize;
             var flow = new FlowDirections(heights.Size);
             var ties = new List<CardinalDirection>(CardinalDirections.All.Length);
+            var closed = new HashSet<(int x, int y)>(closedEdge ?? new (int x, int y)[0]);
 
             // Steps from each vertex across its flat to a vertex where water can move on: one with a lower neighbour,
             // on the river, or on the edge, where it can leave the map. -1 until reached.
@@ -67,7 +72,7 @@ namespace Polis.Sim.Hydrology
                     ties.Add(direction);
                 }
                 if (ties.Count > 0) flow[x, y] = Pick(ties, x, y);
-                else if (!size.OnEdge(x, y)) continue;
+                else if (!size.OnEdge(x, y) || closed.Contains((x, y))) continue;
                 stepsOffFlat[heights.Index(x, y)] = 0;
                 reached.Enqueue((x, y));
             }

@@ -257,5 +257,20 @@ namespace Polis.Sim.Tests.Hydrology
             var e = Assert.Throws<ArgumentException>(() => FlowDirectionGenerator.Generate(GridFixtures.Level(4, 5), river));
             Assert.AreEqual("river", e.ParamName);
         }
+
+        [Test]
+        public void Generate_WaterNeverLeavesTheMapFromAClosedEdgeVertex()
+        {
+            // Level ground with its whole west edge closed: water there goes inland, to another edge.
+            var heights = GridFixtures.Level(6, 2);
+            var closed = new List<(int x, int y)>();
+            for (int y = 0; y <= 6; y++) closed.Add((0, y));
+
+            var flow = FlowDirectionGenerator.Generate(heights, null, closed);
+
+            foreach (var (x, y) in closed)
+                if (y > 0 && y < 6) Assert.IsTrue(flow[x, y].HasValue, $"water leaves the map at closed ({x}, {y})");
+            for (int y = 0; y <= 6; y++) StepsToLeave(flow, 0, y);
+        }
     }
 }

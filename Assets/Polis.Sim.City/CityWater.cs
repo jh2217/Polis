@@ -1,4 +1,5 @@
 using System;
+using Polis.Sim.Edits;
 using Polis.Sim.Grids;
 using Polis.Sim.Water;
 
@@ -7,39 +8,112 @@ namespace Polis.Sim.City
     /// <summary>
     /// The water on a city map: its rivers, streams and lakes, at the city's scale. Starts settled, with every lake
     /// at its balance level and the rivers carrying their discharge; each Tick advances it by one hour of game time.
+    /// The water lies on the effective ground, the generated terrain with the player's edits (Edits) applied; after
+    /// changing them, Recompute. Gates (Gates) let water out of the lakes; changes to them take effect from the next
+    /// Tick, with no Recompute.
     /// </summary>
     public sealed class CityWater
     {
-        private readonly SurfaceWater _water;
+        private SurfaceWater _water;
 
         /// <summary>The map the water lies on.</summary>
         public CityMapState Map { get; }
+
+        /// <summary>The player's changes to the ground's height; the water sees them after Recompute.</summary>
+        internal GroundEdits Edits { get; } = new GroundEdits();
+
+        /// <summary>The map's gates; the water follows changes to them from the next Tick, with no Recompute.</summary>
+        internal Gates Gates { get; }
+
+        /// <summary>The ground the water lies on as of the last Recompute, in height steps: the terrain with the edits applied.</summary>
+        internal HeightMap Ground { get; private set; }
+
+        /// <summary>The surface water itself, as of the last Recompute.</summary>
+        internal SurfaceWater Surface => _water;
 
         /// <summary>The water of a newly generated map, settled.</summary>
         /// <exception cref="ArgumentNullException">map is null.</exception>
         public CityWater(CityMapState map)
         {
             Map = map ?? throw new ArgumentNullException(nameof(map));
-            _water = new SurfaceWater(map.Heights, map.FilledHeights, map.Flow, map.LocalDischarge, map.Precipitation, map.Temperature, CityScale.Grid);
+            Gates = new Gates(map.Size);
+            Ground = map.Heights;
+            _water = new SurfaceWater(map.Heights, map.FilledHeights, map.Flow, map.LocalDischarge, map.Precipitation, map.Temperature, CityScale.Grid, Gates);
             _water.StartAtBalance();
         }
 
         /// <summary>Advances the water by one hour of game time.</summary>
         public void Tick() => _water.Tick();
 
+        /// <summary>
+        /// Brings the water up to date with Edits: works the water bodies and drainage out again on the new
+        /// effective ground (CityHydrology), and moves the water standing in the old bodies over. Water standing at a
+        /// vertex goes into the new body that holds that vertex, however much that body can hold, so a body that holds
+        /// less than before (a dam lowered) spills the rest in the next tick; water at a vertex no body holds any more
+        /// flows on from there in the next tick. No water is lost or made. The rivers show at once; nothing else moves
+        /// until the next Tick.
+        /// </summary>
+        internal void Recompute()
+        {
+            var old = _water;
+            var oldGround = Ground;
+            Ground = Edits.Applied(Map.Heights);
+            var hydrology = CityHydrology.Of(Map.Heights, Ground, Map.RiverCourse, Map.RiverEntrySide, Map.LocalDischarge);
+            var water = new SurfaceWater(Ground, hydrology.Filled, hydrology.Flow, Map.LocalDischarge, Map.Precipitation, Map.Temperature, CityScale.Grid, Gates);
+
+            foreach (var body in old.Bodies.All)
+            {
+                // The water the body holds, shared among its vertices by how deep each stands under its level, so the
+                // shares add up to exactly the volume; anything held beyond the capacity, waiting to spill, spills.
+                double volume = old.VolumeOf(body);
+                double within = Math.Min(volume, body.Capacity);
+                float level = old.LevelOf(body);
+                double totalDepth = 0;
+                foreach (var (x, y) in body.Vertices)
+                    totalDepth += Math.Max(0f, level - oldGround[x, y] * CityScale.MetersPerHeightStep);
+                if (totalDepth > 0)
+                    foreach (var (x, y) in body.Vertices)
+                    {
+                        double share = within * Math.Max(0f, level - oldGround[x, y] * CityScale.MetersPerHeightStep) / totalDepth;
+                        if (share <= 0) continue;
+                        var holder = water.Bodies.At(x, y);
+                        if (holder != null) water.PourIn(holder, share);
+                        else water.Release(x, y, share);
+                    }
+                else if (within > 0)
+                {
+                    var (lx, ly) = body.Vertices[0];
+                    var holder = water.Bodies.At(lx, ly);
+                    if (holder != null) water.PourIn(holder, within);
+                    else water.Release(lx, ly, within);
+                }
+                if (volume > within) water.Release(body.SpillVertex.x, body.SpillVertex.y, volume - within);
+            }
+            var vertices = Ground.VertexSize;
+            for (int y = 0; y < vertices.Y; y++)
+            for (int x = 0; x < vertices.X; x++)
+            {
+                double released = old.ReleasedAt(x, y);
+                if (released > 0) water.Release(x, y, released);
+            }
+
+            water.UpdateDischarge();
+            _water = water;
+        }
+
         /// <summary>The depth of the water at every vertex in metres; 0 where the ground is dry.</summary>
         public FloatMap Depth() => _water.Depth();
 
         /// <summary>
         /// The height of the water's surface at every vertex, in height steps (CityScale.MetersPerHeightStep) above the
-        /// map's lowest possible ground, with a fraction for the depth: the ground's height where it is dry.
+        /// map's lowest possible ground, with a fraction for the depth: the ground's height (the effective ground) where it is dry.
         /// </summary>
         public FloatMap SurfaceHeight()
         {
             var depth = _water.Depth();
             var surface = new FloatMap(Map.Size);
             for (int i = 0; i < surface.Data.Length; i++)
-                surface.Data[i] = Map.Heights.Data[i] + depth.Data[i] / CityScale.MetersPerHeightStep;
+                surface.Data[i] = Ground.Data[i] + depth.Data[i] / CityScale.MetersPerHeightStep;
             return surface;
         }
     }

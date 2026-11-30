@@ -41,14 +41,14 @@ namespace Polis.Sim.City
             var temperature = TemperatureGenerator.Generate(heights, siteElevation, settings.Climate, CityScale.Grid);
             var precipitation = PrecipitationGenerator.Generate(temperature.Temperature, settings.Climate);
 
-            var filledHeights = PitFilling.Filled(heights, majorRiver?.Vertices);
-            var flow = FlowDirectionGenerator.Generate(filledHeights, majorRiver?.Vertices);
+            var riverCourse = majorRiver?.Vertices ?? Array.Empty<(int x, int y)>();
             var runoff = Runoff.Of(precipitation.Precipitation, temperature.Temperature);
             var localDischarge = FlowAccumulation.LocalDischarge(runoff, CityScale.Grid);
             if (majorRiver != null) localDischarge[majorRiver.Entry.x, majorRiver.Entry.y] += inflow;
-            var discharge = FlowAccumulation.Accumulated(flow, localDischarge);
+            var water = CityHydrology.Of(heights, heights, riverCourse, settings.MajorRiver.EntrySide, localDischarge);
+            var discharge = water.Discharge;
 
-            return new CityMapState(heights, filledHeights, discharge, localDischarge, flow, StreamChannel.WidthOf(discharge), terrain.Flatness, hardness, temperature.Temperature, temperature.TemperatureIndex, precipitation.Precipitation, precipitation.PrecipitationIndex, precipitation.SurfaceHumidity);
+            return new CityMapState(heights, water.Filled, discharge, localDischarge, water.Flow, riverCourse, settings.MajorRiver.EntrySide, StreamChannel.WidthOf(discharge), terrain.Flatness, hardness, temperature.Temperature, temperature.TemperatureIndex, precipitation.Precipitation, precipitation.PrecipitationIndex, precipitation.SurfaceHumidity);
         }
     }
 }

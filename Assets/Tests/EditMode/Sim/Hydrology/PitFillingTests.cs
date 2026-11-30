@@ -202,5 +202,17 @@ namespace Polis.Sim.Tests.Hydrology
             Assert.AreNotSame(heights, filled);
             CollectionAssert.AreEqual(before, heights.Data);
         }
+
+        [Test]
+        public void Filled_WaterDoesNotLeaveAtAClosedEdgeVertex()
+        {
+            // A trench from the west edge, ending in high ground: it drains at (0, 3) unless that edge vertex is closed.
+            var heights = GridFixtures.Level(6, 2);
+            for (int x = 0; x <= 3; x++) heights[x, 3] = 0;
+
+            Assert.AreEqual(0, PitFilling.Filled(heights)[2, 3]);
+            var filled = PitFilling.Filled(heights, null, new[] { (0, 3) });
+            for (int x = 0; x <= 3; x++) Assert.AreEqual(2, filled[x, 3], $"at ({x}, 3)");
+        }
     }
 }
