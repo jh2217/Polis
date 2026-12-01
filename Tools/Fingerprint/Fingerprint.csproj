@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <ProjectReference Include="../Headless/Polis.Sim/Polis.Sim.csproj" />
+    <ProjectReference Include="../Headless/Polis.Sim.City/Polis.Sim.City.csproj" />
+  </ItemGroup>
+</Project>

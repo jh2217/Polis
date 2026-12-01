@@ -136,3 +136,10 @@ crashlytics-build.properties
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+# Tools/: the headless build, test and probe projects. Keep their project files, which the rules above ignore for
+# Unity's generated ones, and ignore what they build and write.
+!/Tools/**/*.csproj
+!/Tools/**/*.slnx
+/Tools/**/bin/
+/Tools/**/obj/
+/Tools/**/out/

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Polis.Sim.City assembly, as Unity builds it; a separate project, so shared code reaching for it fails to compile, as in Unity. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>Polis.Sim.City</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(PolisAssets)Polis.Sim.City/**/*.cs" />
+    <ProjectReference Include="../Polis.Sim/Polis.Sim.csproj" />
+  </ItemGroup>
+</Project>

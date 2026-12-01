@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Polis.Sim assembly, as Unity builds it from Polis.Sim.asmdef; the same name, so its InternalsVisibleTo works. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>Polis.Sim</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(PolisAssets)Polis.Sim/**/*.cs" Exclude="$(PolisAssets)Polis.Sim/WorldClimate~/**" />
+  </ItemGroup>
+</Project>

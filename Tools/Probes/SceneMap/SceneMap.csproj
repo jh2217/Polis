@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A starting point for one-off probes on the scene's generated map. It compiles the Sim sources into this one
+    assembly, so their internals (SurfaceWater, Gates, ...) are reachable; AssemblyInfo.cs is left out, since its
+    InternalsVisibleTo would name assemblies this is not. Copy the folder for a new question and rewrite Program.cs.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(PolisAssets)Polis.Sim/**/*.cs" Exclude="$(PolisAssets)Polis.Sim/WorldClimate~/**;$(PolisAssets)Polis.Sim/AssemblyInfo.cs" />
+    <Compile Include="$(PolisAssets)Polis.Sim.City/**/*.cs" Exclude="$(PolisAssets)Polis.Sim.City/AssemblyInfo.cs" />
+    <Compile Include="*.cs" />
+  </ItemGroup>
+</Project>

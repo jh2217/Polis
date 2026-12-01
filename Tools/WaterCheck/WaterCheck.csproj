@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Compiles the Sim sources into this assembly, like Probes/SceneMap, so SurfaceWater's internals are reachable. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(PolisAssets)Polis.Sim/**/*.cs" Exclude="$(PolisAssets)Polis.Sim/WorldClimate~/**;$(PolisAssets)Polis.Sim/AssemblyInfo.cs" />
+    <Compile Include="$(PolisAssets)Polis.Sim.City/**/*.cs" Exclude="$(PolisAssets)Polis.Sim.City/AssemblyInfo.cs" />
+    <Compile Include="Program.cs" />
+  </ItemGroup>
+</Project>

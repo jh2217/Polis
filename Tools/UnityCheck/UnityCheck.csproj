@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Compiles Polis.Unity and its tests (with the Sim assemblies' sources) against the Unity editor's DLLs, to catch
+    compile errors while the editor holds the project open. It only compiles: the Unity tests still run in the editor's
+    Test Runner. The Input System comes from the project's own build of the package in Library/ScriptAssemblies, so the
+    editor must have compiled the project at least once.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(PolisAssets)Polis.Sim/**/*.cs" Exclude="$(PolisAssets)Polis.Sim/WorldClimate~/**" />
+    <Compile Include="$(PolisAssets)Polis.Sim.City/**/*.cs" />
+    <Compile Include="$(PolisAssets)Polis.Unity/**/*.cs" />
+    <Compile Include="$(PolisAssets)Tests/EditMode/Unity/**/*.cs" />
+    <Reference Include="$(UnityEditorDir)Data/Managed/UnityEngine/UnityEngine.CoreModule.dll" />
+    <Reference Include="$(UnityEditorDir)Data/Managed/UnityEngine/UnityEngine.InputLegacyModule.dll" />
+    <Reference Include="$(UnityEditorDir)Data/Managed/UnityEngine/UnityEngine.InputModule.dll" />
+    <Reference Include="$(PolisRoot)Library/ScriptAssemblies/Unity.InputSystem.dll" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+  </ItemGroup>
+</Project>

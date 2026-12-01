@@ -1,0 +1,17 @@
+<Project>
+  <!--
+    Shared by every project under Tools/. They compile the game's sources straight from Assets/, outside Unity, so the
+    paths below are all relative to the repository. UnityEditorDir is the installed editor whose DLLs UnityCheck
+    compiles against; override it (dotnet build -p:UnityEditorDir=...) when the project moves to another Unity version
+    (see ProjectSettings/ProjectVersion.txt).
+  -->
+  <PropertyGroup>
+    <PolisRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))/</PolisRoot>
+    <PolisAssets>$(PolisRoot)Assets/</PolisAssets>
+    <UnityEditorDir Condition="'$(UnityEditorDir)' == ''">C:/Program Files/Unity/Hub/Editor/6000.6.9f1/Editor/</UnityEditorDir>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>

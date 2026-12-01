@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The parts of Polis.Unity that use no Unity API, with their tests, so they run here too. List each file: the rest of
+    Polis.Unity needs UnityEngine, which only compiles (UnityCheck) and runs in the editor.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>Polis.Unity.PlainTests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(PolisAssets)Polis.Unity/Clock/TickPacer.cs" />
+    <Compile Include="$(PolisAssets)Tests/EditMode/Unity/Clock/TickPacerTests.cs" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.5.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+  </ItemGroup>
+</Project>

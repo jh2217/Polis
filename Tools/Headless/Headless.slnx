@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="Polis.Sim/Polis.Sim.csproj" />
+  <Project Path="Polis.Sim.City/Polis.Sim.City.csproj" />
+  <Project Path="Polis.Sim.Tests/Polis.Sim.Tests.csproj" />
+  <Project Path="Polis.Sim.City.Tests/Polis.Sim.City.Tests.csproj" />
+  <Project Path="Polis.Unity.PlainTests/Polis.Unity.PlainTests.csproj" />
+</Solution>
