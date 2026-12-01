@@ -8,9 +8,8 @@ namespace Polis.Sim.City
 {
     /// <summary>
     /// The water on a city map: its rivers, streams and lakes, at the city's scale. Starts settled, with every lake
-    /// at its balance level and the rivers carrying their discharge; each Tick advances it by a season of game time
-    /// (SurfaceWater.TickSeconds).
-    /// The water lies on the effective ground, the generated terrain with the player's edits (Edits) applied; after
+    /// at its balance level and the rivers carrying their discharge, or with every lake empty; each Tick advances it by
+    /// a season of game time (SurfaceWater.TickSeconds). The water lies on the effective ground, the generated terrain with the player's edits (Edits) applied; after
     /// changing them, Recompute. Gates (Gates) let water out of the lakes; changes to them take effect from the next
     /// Tick, with no Recompute.
     /// </summary>
@@ -33,15 +32,20 @@ namespace Polis.Sim.City
         /// <summary>The surface water itself, as of the last Recompute.</summary>
         internal SurfaceWater Surface => _water;
 
-        /// <summary>The water of a newly generated map, settled.</summary>
+        /// <summary>
+        /// The water of a newly generated map. Settled, every lake stands at its balance level, as if the water had
+        /// run long enough to settle; otherwise every lake starts empty, and the rivers flow at once but stop at the
+        /// first lake on their way, which fills over the seasons that follow.
+        /// </summary>
         /// <exception cref="ArgumentNullException">map is null.</exception>
-        public CityWater(CityMapState map)
+        public CityWater(CityMapState map, bool settled = true)
         {
             Map = map ?? throw new ArgumentNullException(nameof(map));
             Gates = new Gates(map.Size);
             Ground = map.Heights;
             _water = WaterOn(map.Heights, map.FilledHeights, map.Flow);
-            _water.StartAtBalance();
+            if (settled) _water.StartAtBalance();
+            else _water.UpdateDischarge();
         }
 
         /// <summary>Advances the water by a season of game time (SurfaceWater.TickSeconds).</summary>

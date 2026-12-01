@@ -295,6 +295,8 @@ GameObject:
   - component: {fileID: 384019420}
   - component: {fileID: 384019422}
   - component: {fileID: 384019423}
+  - component: {fileID: 384019424}
+  - component: {fileID: 384019425}
   m_Layer: 0
   m_Name: GenerationPreview
   m_TagString: Untagged
@@ -376,7 +378,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4c97502f5b804a24c9134c6ea9ab250e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Polis.Unity::Polis.Unity.TerrainView
-  shownField: 0
+  shownField: 2
   elevationColors:
     Low: {r: 0.05, g: 0.1, b: 0.4, a: 1}
     Mid: {r: 0.2, g: 0.65, b: 0.25, a: 1}
@@ -414,7 +416,39 @@ MonoBehaviour:
     Low: {r: 0.9, g: 0.75, b: 0.45, a: 1}
     Mid: {r: 0.55, g: 0.8, b: 0.7, a: 1}
     High: {r: 0.85, g: 0.9, b: 1, a: 1}
+  rockHardnessColors:
+    Low: {r: 0.75, g: 0.6, b: 0.4, a: 1}
+    Mid: {r: 0.6, g: 0.58, b: 0.55, a: 1}
+    High: {r: 0.3, g: 0.3, b: 0.35, a: 1}
   showGrid: 1
+--- !u!114 &384019424
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 384019418}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 11d5a777cddeed64aa37af2ae46a7ca2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Polis.Unity::Polis.Unity.Rendering.WaterView
+  startSettled: 0
+  logTimings: 0
+--- !u!114 &384019425
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 384019418}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4df25af8a158a1c428e4987c2b44d0e7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Polis.Unity::Polis.Unity.Clock.GameClock
+  secondsPerSeason: 2
+  maxSeasonsPerFrame: 4
 --- !u!1 &410087039
 GameObject:
   m_ObjectHideFlags: 0

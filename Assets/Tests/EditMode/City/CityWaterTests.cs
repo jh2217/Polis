@@ -68,6 +68,52 @@ namespace Polis.Sim.City.Tests
         }
 
         [Test]
+        public void New_NotSettled_StartsWithEveryLakeEmpty_ButTheRiverFlowingWhereItEnters()
+        {
+            var map = MapWithRiver(20f);
+
+            var water = new CityWater(map, settled: false);
+
+            Assert.IsNotEmpty(water.Surface.Bodies.All);
+            foreach (var body in water.Surface.Bodies.All) Assert.AreEqual(0.0, water.Surface.VolumeOf(body), $"body {body.Id}");
+            var entry = map.RiverCourse[0];
+            Assert.GreaterOrEqual(water.Surface.Discharge[entry.x, entry.y], 20f);
+        }
+
+        [Test]
+        public void Tick_FromEmpty_NeverMakesWater()
+        {
+            var map = MapWithRiver(20f);
+            var water = new CityWater(map, settled: false);
+            double sources = 0;
+            foreach (float q in map.LocalDischarge.Data) sources += q;
+
+            for (int tick = 0; tick < 8; tick++)
+            {
+                double before = AllTheWater(water);
+                water.Tick();
+                // What the lakes gained and what left the map, against what the sources gave; evaporation only takes.
+                double gained = AllTheWater(water) - before + water.Surface.OutflowLastTick * (double)SurfaceWater.TickSeconds;
+                Assert.LessOrEqual(gained, sources * SurfaceWater.TickSeconds * (1 + 1e-6), $"tick {tick}");
+            }
+            Assert.Greater(water.Surface.StoredVolume, 0.0, "no lake took in any water");
+        }
+
+        [Test]
+        public void Tick_FromEmpty_ReachesTheSettledWater()
+        {
+            var map = MapWithRiver(20f);
+            var settled = new CityWater(map);
+            var water = new CityWater(map, settled: false);
+
+            // Fifty years: on this small map, every lake reaches its balance level well within that.
+            for (int tick = 0; tick < 200; tick++) water.Tick();
+
+            foreach (var body in water.Surface.Bodies.All)
+                Assert.AreEqual(settled.Surface.LevelOf(settled.Surface.Bodies.All[body.Id]), water.Surface.LevelOf(body), 0.05f, $"body {body.Id}");
+        }
+
+        [Test]
         public void Constructor_RejectsNoMap()
         {
             Assert.Throws<ArgumentNullException>(() => new CityWater(null));
