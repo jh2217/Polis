@@ -1,6 +1,7 @@
 using System;
 using Polis.Sim.City;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Polis.Unity.Clock
 {
@@ -8,6 +9,7 @@ namespace Polis.Unity.Clock
     /// The game's clock: while playing, it advances game time a season at a time, at the pace set here, and announces
     /// the seasons due each frame (Ticked) to what advances with it, such as the water (WaterView). It starts again
     /// from the first spring whenever the MapHost on the same GameObject gets a new map, and stands still without one.
+    /// The pause key pauses and resumes it; while paused, the step key advances it one season at a time.
     /// </summary>
     [RequireComponent(typeof(MapHost))]
     public sealed class GameClock : MonoBehaviour
@@ -19,6 +21,10 @@ namespace Polis.Unity.Clock
         [SerializeField, Min(0f)] private float secondsPerSeason = 2f;
         [Tooltip("The most seasons one frame advances; a frame owing more drops the rest, so the game never races to catch up after a slow frame.")]
         [SerializeField, Min(1)] private int maxSeasonsPerFrame = 4;
+        [Tooltip("Stops the clock; the step key still advances it one season at a time.")]
+        [SerializeField] private bool paused;
+        [SerializeField] private Key pauseKey = Key.Space;
+        [SerializeField] private Key stepKey = Key.Period;
 
         private MapHost _host;
         private TickPacer _pacer;
@@ -37,6 +43,13 @@ namespace Polis.Unity.Clock
         /// <summary>The season of the current game year.</summary>
         public Season CurrentSeason => (Season)(SeasonsElapsed % 4);
 
+        /// <summary>Whether the clock is stopped; while it is, only the step key advances it.</summary>
+        public bool Paused
+        {
+            get => paused;
+            set => paused = value;
+        }
+
         private void Awake()
         {
             _host = GetComponent<MapHost>();
@@ -52,6 +65,21 @@ namespace Polis.Unity.Clock
             if (_host.Current == null) return;
             if (_pacer.MaxTicksPerFrame != maxSeasonsPerFrame) _pacer = new TickPacer(maxSeasonsPerFrame);
 
+            var keyboard = Keyboard.current;
+            if (keyboard != null && keyboard[pauseKey].wasPressedThisFrame)
+            {
+                paused = !paused;
+                Debug.Log($"GameClock {(paused ? "paused" : "resumed")} in year {Year}, {CurrentSeason}.");
+            }
+            if (paused)
+            {
+                // The pacer is not advanced, so the fraction of a season it carries waits for the resume.
+                if (keyboard == null || !keyboard[stepKey].wasPressedThisFrame) return;
+                SeasonsElapsed++;
+                Debug.Log($"GameClock stepped to year {Year}, {CurrentSeason}.");
+                Ticked?.Invoke(1);
+                return;
+            }
             int due = _pacer.Advance(Time.deltaTime, secondsPerSeason);
             if (_pacer.FellBehind && Time.unscaledTime - _lastWarning >= 1f)
             {
