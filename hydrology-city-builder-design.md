@@ -108,6 +108,10 @@ Rivers and streams are discharge flowing along the static drainage network (3.2)
   - on a stream or river, a depth that grows with discharge (a rating curve: about 0.3 m × Q^0.4, so 1 m at 20 m³/s, matching the stream width in 3.2 to a flow speed typical of real rivers), shared across the stream's width on its channel's floor;
   - elsewhere, dry.
 - **Water per tile:** gameplay that works per tile (flooding, buildings, farms, wells) reads a tile's water from its four corners through one shared helper, for example the corners' mean depth, or flooded where any corner is wet.
+  - The helper sorts water into depth classes, with their thresholds set where the first gameplay that reads them is built: dry; wet (standing water a few cm deep: puddled, waterlogged ground, but no open water); shallow (wadeable); deep (stops carts and people, at about 0.5–1 m); navigable (boats, fishing and mills, at about 1 m and more).
+  - The wet class matters because the ground comes in flat 2 m steps: a model terrace under millimetres of water stands for a real flat that is partly puddled and partly just above the water. The water balance counts it as lake, and rightly: its wide surface evaporates, which slows the lake's rise while it crosses the terrace.
+  - These classes describe the water standing there this season, not the land. Marsh is a state of the land, from how often and how long the ground has been wet over recent years (3.6), not from one season's depth.
+  - The views draw from the same classes, so what is drawn and what is played agree: the wet class as dark, wet ground (a tint on the terrain), only the deeper classes as water, with a shoreline and foam; and marsh as land cover, from 3.6.
 - **Floods:** when discharge exceeds what the channel holds, the river's level from its rating curve rises above the floodplain. The flood covers the ground below that level that is connected to the channel. At its usual discharge the major river stays below its banks (about 1 m deep in a channel one 2 m step deep), so floods come with the flood events of build step 57.
 - **Changes:** when the ground changes (a dam, a canal, terraforming, 3.5), flow directions, water bodies and accumulation are recomputed. The whole map takes milliseconds, so recompute all of it; limit it to the area downstream of the change only if profiling asks.
 - **What this model does not do:**
@@ -120,7 +124,7 @@ Rivers and streams are discharge flowing along the static drainage network (3.2)
 - Model the **water table as an elevation field**, like terrain but underground. Initialize it as a heavily smoothed copy of the terrain, offset downward.
 - Update it slowly, by diffusion or relaxation: once per water tick (a season), in several shorter steps within it if the diffusion needs them to stay stable.
 - **Recharge:** rain and surface water raise it. **Extraction:** wells lower it, creating a local drawdown that refills over time.
-- **Surface interaction** comes from comparing three heights: where the table meets the surface you get springs, marshes, and gaining streams; where river water sits above the table the river is losing water into the aquifer. Both are sources and sinks on the surface water network (3.3): a gaining stream's discharge grows, and a losing one's shrinks.
+- **Surface interaction** comes from comparing three heights: where the table meets the surface you get springs, waterlogged ground (one input to marsh, 3.6), and gaining streams; where river water sits above the table the river is losing water into the aquifer. Both are sources and sinks on the surface water network (3.3): a gaining stream's discharge grows, and a losing one's shrinks.
 - Use 2–4 layers (for example topsoil, shallow aquifer, bedrock, deep aquifer) with a vertical permeability value between layers.
 
 ### 3.5 Player interaction with water
@@ -143,12 +147,24 @@ All of these are edits to what the simulation already reads, not new systems.
 - **Destruction (post-MVP):** a dam fails by having its edit removed, at once, or lowered over several ticks as a widening breach. The reservoir's water above its new spill level then leaves within the season, and the flood it causes below is a flood event (build step 57) with a peak worked out from the released volume and how fast the breach widens, not simulated as a pulse. A flood front travelling down the valley needs the dynamic shallow-water upgrade (3.3).
 - **Conservation of mass** means a canal draws real water from its source: discharge at the intake is split, never copied. Upstream over-use therefore causes downstream scarcity without hand-scripting.
 
-### 3.6 Irrigation and fertility
+### 3.6 Wet ground, irrigation and fertility
 
-Farmland fertility is a *read* of fields that already exist:
+How wet the land is, and so what grows on it and what can be built there, is a *read* of fields that already exist:
+
+- **Flooding history:** each tile keeps the share of recent seasons, over a few years, in which it stood under water (3.3) or had the water table at its surface (3.4). From it, the land is:
+  - dry, where it is seldom wet;
+  - floodplain, where it floods for a season or so in most years: fertile (below);
+  - marsh, where it is wet for much of most years: reeds, rushes and sedges;
+  - water, where it stands under water all year.
+- **Marsh grows in and dies back over years,** with the history: one wet season drowns what grows there rather than making marsh. Real lakeside marshes form where the level rises and falls year after year: high water kills back the plants of drier ground, and the low years that follow let wetland plants regrow from seed on the exposed shore (Keddy and Reznicek, 1986). The gentler the shore, the wider the band. A level swinging too far or too long instead leaves bare ground: in the Three Gorges reservoir, which swings 30 m, the original vegetation of the drawdown zone almost disappeared. So a reservoir the player holds steady loses the marsh around it, one swung hard leaves bare ground, and a natural lake's seasonal swing (step 57) keeps its marsh.
+- **In play:** marsh is buildable only at a cost (soft, waterlogged ground), good for reeds and rice and bad for most crops, and a source of disease (malaria, step 56), as the Pontine Marshes were for Rome.
+- **Draining** marsh is a project of its own, with canals and outlets that lower the water or the water table (3.5), as at Lake Copais, where Bronze Age dykes, channels and polders reclaimed a seasonal lake (their date and purpose still debated), and Lake Fucinus, where Claudius had a tunnel of about 5.6–6 km cut to control its level (41–52 AD).
+- **Views:** marsh is drawn as land cover, a tint on the terrain; water as water (3.3).
+
+Farmland fertility reads the same fields:
 
 - **Rain-fed:** baseline from local rainfall.
-- **Flood-plain:** a bonus where floods (3.3) cover the ground, and near rivers and water bodies.
+- **Flood-plain:** a bonus where the flooding history makes the ground floodplain, and near rivers and water bodies.
 - **Sub-irrigation:** a smaller bonus where the water table is shallow.
 - **Canal-irrigated:** the highest yield, at the cost of building and maintaining the canal.
 
@@ -263,7 +279,7 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 34. Initial water table (smoothed, offset terrain).
 35. Slow-tick diffusion.
 36. Recharge, including losing-river behavior, as sources and sinks on the surface water network.
-37. Springs and marshes where the table meets the surface.
+37. Springs, and waterlogged ground where the table meets the surface (an input to marsh, 3.6).
 38. Wells with local drawdown and refill.
 39. Water-table heatmap overlay.
 
@@ -293,7 +309,7 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 54. Pollution field and coverage-radius treatment building.
 55. Pollution carried down the surface water network, mixed in water bodies, and through groundwater.
 56. Health effects from contaminated water.
-57. Seasonal weather, and drought and flood events through rainfall modifiers, which scale each season's runoff; floods where a season's peak discharge (a multiple of its mean, from the weather) exceeds the channel, spreading as in 3.3.
+57. Seasonal weather, and drought and flood events through rainfall modifiers, which scale each season's runoff; floods where a season's peak discharge (a multiple of its mean, from the weather) exceeds the channel, spreading as in 3.3; and each tile's flooding history, with the floodplain and marsh it gives (3.6).
 
 ### Phase 9: Shipping the MVP
 58. Time controls and tick rates (surface water and groundwater each season; the economy's own rate set here).
@@ -333,6 +349,10 @@ Shortcuts the code takes on purpose, each with where it stops being right and wh
   - The circles are only among the gates that *could* pass water. A gate never passes water below its cutoff and natural flow runs downhill, so the water actually flowing at any moment runs strictly from higher water to lower, and can never come back round: two gates between the same lakes never both pass, and nor does a gate against the natural flow while the water it would pump against is spilling.
   - *Fix* in the gate tool (step 31): link in the drainage order only the gates that can pass at the season's start (their lake above their cutoff), which leaves no circles. A gate's water is then late only when its lake reaches its cutoff, or two lakes' levels cross, during the season.
   - *Revisit* if gates between lakes become common: solve the two lakes together, as one node in the drainage order, which removes both the overshoot and the late water. Model the gates between them as one connection with a rate, flowing from the higher lake to the lower; with a flow f between them, each lake is the single-lake solve, and bisection on f finds where their levels meet, or the full rate if they never do. Chains of more than two lakes need nested solves or iteration.
+- **Thin water over a terrace draws as patchy shoreline.** A lake rising across a flat terrace covers all of it at once, at whatever depth the season's end leaves: on the scene's map from empty, one lake (body 8) put 43 vertices under 3 mm of water in its second season, and 41 cm the next. All water is drawn as water, and a sheet that thin along the terrace's edges is nearly all shoreline, so it shows as many small pools with faded, foamed, noisy edges, with the ground showing through.
+  - It lasts about a season each time a filling lake crosses a terrace. Sheets under 1 cm turn up only when the level lands that close to a terrace (54 vertices in that season, none after the second year); sheets of 1–5 cm, a few dozen vertices a season in the early years.
+  - Rounding the shown depth to the centimetre would hide sheets under 5 mm, but the view would then disagree with gameplay that counts them as wet ground. Rounding inside the simulation would lose water every tick and stall lakes rising less than half a centimetre a season.
+  - *Fix* with the depth classes of the per-tile helper (3.3), when the first gameplay reads them: draw the wet class, water a few cm deep, as wet ground, not as water. *Until then*, if the look gets in the way, fade the shader's foam and noise where the water is only a few centimetres deep.
 - **The views show the ground and drainage as generated.** `CityMapState` holds the terrain and its hydrology as generated, and `CityWater` keeps its own effective ground and hydrology, which change with every Recompute.
   - The Unity side reads the first: `TerrainView` builds the terrain mesh and grid from `state.Heights`, and its Elevation, Depressions, Discharge and Streams debug views from the state's heights, filled heights, discharge and stream width; `WaterView` lays the water over `state.Heights`.
   - Nothing edits the ground in the scene yet, so nothing shows wrong. Once something does, a dam stays invisible, the water floats over or sinks into the dam's ground, and the debug views show the river as it ran before.
@@ -355,6 +375,11 @@ Erosion implementations
 
 Water simulation
 - Bates, Horritt and Fewtrell (2010), "A simple inertial formulation of the shallow water equations for efficient two-dimensional flood inundation modelling", Journal of Hydrology 387: the optional flood upgrade (3.3).
+
+Wetlands and drainage
+- Keddy and Reznicek (1986), "Great Lakes vegetation dynamics: the role of fluctuating water levels and buried seeds", Journal of Great Lakes Research 12(1): 25–36: why lakeside marsh needs a level that swings (3.6).
+- Vegetation of the Three Gorges reservoir's water-level fluctuation zone, Environmental Sciences Europe (2020): https://link.springer.com/10.1186/s12302-020-00355-0
+- Kountouri et al. (2013), "The Mycenaean drainage works of north Kopais, Greece: a new project": https://www.itia.ntua.gr/en/getfile/1360/2/documents/2013WST_WS_MycenaeanDrainage_pp1.pdf
 
 Other procedural generation techniques mentioned
 - RogueBasin, cellular automata caves: https://www.roguebasin.com/index.php/Cellular_Automata_Method_for_Generating_Random_Cave-Like_Levels
