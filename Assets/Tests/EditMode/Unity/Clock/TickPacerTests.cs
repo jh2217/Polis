@@ -9,7 +9,7 @@ namespace Polis.Unity.Tests.Clock
         [Test]
         public void Advance_CarriesTheFractionOfATickToTheNextFrame()
         {
-            var pacer = new TickPacer(10);
+            var pacer = new TickPacer();
 
             Assert.AreEqual(0, pacer.Advance(0.4f, 1f));
             Assert.AreEqual(0, pacer.Advance(0.4f, 1f));
@@ -20,7 +20,7 @@ namespace Polis.Unity.Tests.Clock
         [Test]
         public void Advance_OverManyUnevenFrames_GivesTheTimeOverThePace_ToWithinOneTick()
         {
-            var pacer = new TickPacer(10);
+            var pacer = new TickPacer();
             var rng = new Random(3);
             double time = 0;
             int ticks = 0;
@@ -33,13 +33,12 @@ namespace Polis.Unity.Tests.Clock
             }
 
             Assert.AreEqual(time / 0.25, ticks, 1.0);
-            Assert.IsFalse(pacer.FellBehind);
         }
 
         [Test]
         public void Advance_AtAPaceOf0_IsPaused_AndCarriesNothingOver()
         {
-            var pacer = new TickPacer(10);
+            var pacer = new TickPacer();
             pacer.Advance(0.9f, 1f);
 
             Assert.AreEqual(0, pacer.Advance(100f, 0f));
@@ -47,38 +46,30 @@ namespace Polis.Unity.Tests.Clock
         }
 
         [Test]
-        public void Advance_OwingMoreThanTheCap_GivesTheCap_FallsBehind_AndDropsTheRest()
+        public void Advance_AfterALongFrame_GivesEverySeasonOwed_AndKeepsTheFraction()
         {
-            var pacer = new TickPacer(4);
+            var pacer = new TickPacer();
 
-            Assert.AreEqual(4, pacer.Advance(10f, 1f));
-            Assert.IsTrue(pacer.FellBehind);
-
-            Assert.AreEqual(0, pacer.Advance(0.5f, 1f), "the dropped ticks were still owed");
-            Assert.IsFalse(pacer.FellBehind);
+            Assert.AreEqual(10, pacer.Advance(10.5f, 1f));
+            Assert.AreEqual(1, pacer.Advance(0.5f, 1f), "the half second left over was lost");
         }
 
         [Test]
         public void Advance_RejectsATimeOrPaceBelowZeroOrNotFinite()
         {
-            var pacer = new TickPacer(4);
+            var pacer = new TickPacer();
 
             Assert.Throws<ArgumentOutOfRangeException>(() => pacer.Advance(-1f, 1f));
             Assert.Throws<ArgumentOutOfRangeException>(() => pacer.Advance(float.NaN, 1f));
             Assert.Throws<ArgumentOutOfRangeException>(() => pacer.Advance(1f, -1f));
             Assert.Throws<ArgumentOutOfRangeException>(() => pacer.Advance(1f, float.PositiveInfinity));
-        }
-
-        [Test]
-        public void Constructor_RejectsACapBelowOne()
-        {
-            Assert.Throws<ArgumentOutOfRangeException>(() => new TickPacer(0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => pacer.Advance(1e30f, 1f), "more ticks than an int holds");
         }
 
         [Test]
         public void Reset_ForgetsTheFractionCarriedOver()
         {
-            var pacer = new TickPacer(4);
+            var pacer = new TickPacer();
             pacer.Advance(0.9f, 1f);
 
             pacer.Reset();

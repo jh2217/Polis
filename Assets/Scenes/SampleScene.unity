@@ -448,7 +448,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Polis.Unity::Polis.Unity.Clock.GameClock
   secondsPerSeason: 2
-  maxSeasonsPerFrame: 4
 --- !u!1 &410087039
 GameObject:
   m_ObjectHideFlags: 0
