@@ -28,16 +28,16 @@ namespace Polis.Unity
         /// <summary>How long the last Advance took to tick the water, in milliseconds; 0 before the first.</summary>
         public double LastAdvanceMilliseconds { get; private set; }
 
-        /// <summary>Raised after Current and Water are replaced.</summary>
-        public event Action<CityMapState> Changed;
+        /// <summary>Raised after Current and Water are replaced by a new map, whose water starts again.</summary>
+        public event Action<CityMapState> MapReplaced;
 
         /// <summary>Raised after the water has advanced, with the seasons it advanced by (at least 1).</summary>
         public event Action<int> Advanced;
 
-        /// <summary>Raised after the ground of the current map changed and the water was brought up to date with it.</summary>
-        public event Action GroundChanged;
+        /// <summary>Raised after an edit changed the ground of the current map and the water was brought up to date with it.</summary>
+        public event Action GroundEdited;
 
-        /// <summary>Makes state the current map, gives it new water (settled or empty as set in the inspector) and raises Changed.</summary>
+        /// <summary>Makes state the current map, gives it new water (settled or empty as set in the inspector) and raises MapReplaced.</summary>
         public void Set(CityMapState state)
         {
             if (_watched != null) _watched.Recomputed -= OnRecomputed;
@@ -45,7 +45,7 @@ namespace Polis.Unity
             Water = new CityWater(state, startSettled);
             _watched = Water;
             _watched.Recomputed += OnRecomputed;
-            Changed?.Invoke(state);
+            MapReplaced?.Invoke(state);
         }
 
         /// <summary>Advances the water by the given number of seasons and raises Advanced; does nothing without a map.</summary>
@@ -66,6 +66,6 @@ namespace Polis.Unity
             return new Bounds(transform.position + size * 0.5f, size);
         }
 
-        private void OnRecomputed() => GroundChanged?.Invoke();
+        private void OnRecomputed() => GroundEdited?.Invoke();
     }
 }

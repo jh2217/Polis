@@ -75,16 +75,16 @@ namespace Polis.Unity.Rendering
 
         private void OnEnable()
         {
-            _host.Changed += OnMapChanged;
-            _host.GroundChanged += Rebuild;
+            _host.MapReplaced += OnMapReplaced;
+            _host.GroundEdited += Rebuild;
             _host.Advanced += OnAdvanced;
             if (_host.Current != null) Rebuild();
         }
 
         private void OnDisable()
         {
-            _host.Changed -= OnMapChanged;
-            _host.GroundChanged -= Rebuild;
+            _host.MapReplaced -= OnMapReplaced;
+            _host.GroundEdited -= Rebuild;
             _host.Advanced -= OnAdvanced;
         }
 
@@ -95,7 +95,7 @@ namespace Polis.Unity.Rendering
             ApplyFieldTexture();
         }
 
-        private void OnMapChanged(CityMapState state) => Rebuild();
+        private void OnMapReplaced(CityMapState state) => Rebuild();
 
         // The ground does not move as the water advances, but its discharge and the streams it makes do.
         private void OnAdvanced(int seasons)

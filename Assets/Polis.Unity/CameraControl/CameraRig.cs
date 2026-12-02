@@ -77,16 +77,16 @@ namespace Polis.Unity.CameraControl
         private void OnEnable()
         {
             if (mapHost == null) return;
-            mapHost.Changed += OnMapChanged;
-            if (mapHost.Current != null) OnMapChanged(mapHost.Current);
+            mapHost.MapReplaced += OnMapReplaced;
+            if (mapHost.Current != null) OnMapReplaced(mapHost.Current);
         }
 
         private void OnDisable()
         {
-            if (mapHost != null) mapHost.Changed -= OnMapChanged;
+            if (mapHost != null) mapHost.MapReplaced -= OnMapReplaced;
         }
 
-        private void OnMapChanged(CityMapState state) => Frame(mapHost.BoundsOf(state));
+        private void OnMapReplaced(CityMapState state) => Frame(mapHost.BoundsOf(state));
 
         private void Update()
         {

@@ -30,11 +30,11 @@ namespace Polis.Unity.Tests
         }
 
         [Test]
-        public void Set_GivesTheMapItsWater_BeforeChangedIsRaised()
+        public void Set_GivesTheMapItsWater_BeforeMapReplacedIsRaised()
         {
             var map = SmallMap();
             CityWater seen = null;
-            _host.Changed += state => seen = _host.Water;
+            _host.MapReplaced += state => seen = _host.Water;
 
             _host.Set(map);
 
@@ -88,7 +88,7 @@ namespace Polis.Unity.Tests
             var old = _host.Water;
             _host.Set(SmallMap(2));
             int raised = 0;
-            _host.GroundChanged += () => raised++;
+            _host.GroundEdited += () => raised++;
             var column = new[] { (12, 0), (12, 1), (12, 2) };
 
             _host.Water.Raise(column, 5);

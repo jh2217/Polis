@@ -27,20 +27,20 @@ namespace Polis.Unity.Rendering
 
         private void OnEnable()
         {
-            _host.Changed += OnMapChanged;
-            _host.GroundChanged += Redraw;
+            _host.MapReplaced += OnMapReplaced;
+            _host.GroundEdited += Redraw;
             _host.Advanced += OnAdvanced;
             if (_host.Current != null) Redraw();
         }
 
         private void OnDisable()
         {
-            _host.Changed -= OnMapChanged;
-            _host.GroundChanged -= Redraw;
+            _host.MapReplaced -= OnMapReplaced;
+            _host.GroundEdited -= Redraw;
             _host.Advanced -= OnAdvanced;
         }
 
-        private void OnMapChanged(CityMapState state) => Redraw();
+        private void OnMapReplaced(CityMapState state) => Redraw();
 
         private void OnAdvanced(int seasons)
         {

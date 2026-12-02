@@ -50,9 +50,9 @@ namespace Polis.Unity.Clock
 
         private void Awake() => _host = GetComponent<MapHost>();
 
-        private void OnEnable() => _host.Changed += Restart;
+        private void OnEnable() => _host.MapReplaced += Restart;
 
-        private void OnDisable() => _host.Changed -= Restart;
+        private void OnDisable() => _host.MapReplaced -= Restart;
 
         private void Update()
         {
