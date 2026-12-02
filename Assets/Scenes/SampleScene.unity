@@ -366,6 +366,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ba22a8d6d3daf1c4e8758e7273b0c485, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Polis.Unity::Polis.Unity.MapHost
+  startSettled: 0
 --- !u!114 &384019423
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -433,7 +434,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 11d5a777cddeed64aa37af2ae46a7ca2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Polis.Unity::Polis.Unity.Rendering.WaterView
-  startSettled: 0
   logTimings: 0
 --- !u!114 &384019425
 MonoBehaviour:

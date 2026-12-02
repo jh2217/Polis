@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Polis.Sim.Edits;
 using Polis.Sim.Grids;
 using Polis.Sim.Hydrology;
@@ -20,14 +22,26 @@ namespace Polis.Sim.City
         /// <summary>The map the water lies on.</summary>
         public CityMapState Map { get; }
 
+        /// <summary>The ground the water lies on as of the last Recompute, in height steps: the terrain with the edits applied.</summary>
+        public HeightMap Ground { get; private set; }
+
+        /// <summary>
+        /// Ground with every depression filled to the level at which it overflows, as of the last Recompute, in height
+        /// steps. Where it is above Ground, a lake could stand.
+        /// </summary>
+        public HeightMap Filled { get; private set; }
+
+        /// <summary>The highest vertex of Ground, in height steps above the map's lowest possible ground; 0 on flat ground at the bottom.</summary>
+        public int MaxHeight { get; private set; }
+
+        /// <summary>Raised at the end of Recompute, when Ground, Filled and the drainage may have changed.</summary>
+        public event Action Recomputed;
+
         /// <summary>The player's changes to the ground's height; the water sees them after Recompute.</summary>
         internal GroundEdits Edits { get; } = new GroundEdits();
 
         /// <summary>The map's gates; the water follows changes to them from the next Tick, with no Recompute.</summary>
         internal Gates Gates { get; }
-
-        /// <summary>The ground the water lies on as of the last Recompute, in height steps: the terrain with the edits applied.</summary>
-        internal HeightMap Ground { get; private set; }
 
         /// <summary>The surface water itself, as of the last Recompute.</summary>
         internal SurfaceWater Surface => _water;
@@ -43,6 +57,8 @@ namespace Polis.Sim.City
             Map = map ?? throw new ArgumentNullException(nameof(map));
             Gates = new Gates(map.Size);
             Ground = map.Heights;
+            Filled = map.FilledHeights;
+            MaxHeight = map.MaxHeight;
             _water = WaterOn(map.Heights, map.FilledHeights, map.Flow);
             if (settled) _water.StartAtBalance();
             else _water.UpdateDischarge();
@@ -50,6 +66,43 @@ namespace Polis.Sim.City
 
         /// <summary>Advances the water by a season of game time (SurfaceWater.TickSeconds).</summary>
         public void Tick() => _water.Tick();
+
+        /// <summary>
+        /// Raises the ground at the vertices to `height` steps where it is lower, as a dam does to its crest, and brings
+        /// the water up to date (Recompute). Returns the edit, to give to Remove.
+        /// </summary>
+        /// <exception cref="ArgumentException">vertices is empty.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">height is negative, or a vertex lies outside the map.</exception>
+        public GroundEdit Raise(IEnumerable<(int x, int y)> vertices, int height)
+        {
+            var edit = GroundEdit.Raise(vertices, height);
+            Edits.Add(edit);
+            try { Recompute(); }
+            catch
+            {
+                Edits.Remove(edit);
+                throw;
+            }
+            return edit;
+        }
+
+        /// <summary>Removes an edit made with Raise, bringing the ground back as it would be without it, and brings the water up to date. False, and nothing changes, if the edit is not in place.</summary>
+        public bool Remove(GroundEdit edit)
+        {
+            if (!Edits.Remove(edit)) return false;
+            Recompute();
+            return true;
+        }
+
+        /// <summary>
+        /// The water flowing through every vertex in cubic metres per second as of the last Tick or Recompute: the
+        /// sources gathered along the drainage, with each lake passing on only what spills. The map is the water's own
+        /// and is rewritten by every Tick, so read it at once or copy it.
+        /// </summary>
+        public FloatMap Discharge() => _water.Discharge;
+
+        /// <summary>The width in metres of the stream or river at every vertex, or 0 where none runs; follows Discharge.</summary>
+        public FloatMap StreamWidth() => StreamChannel.WidthOf(_water.Discharge);
 
         /// <summary>
         /// Brings the water up to date with Edits: works the water bodies and drainage out again on the new
@@ -65,6 +118,8 @@ namespace Polis.Sim.City
             var oldGround = Ground;
             Ground = Edits.Applied(Map.Heights);
             var hydrology = CityHydrology.Of(Map.Heights, Ground, Map.RiverCourse, Map.LocalDischarge);
+            Filled = hydrology.Filled;
+            MaxHeight = Ground.Data.Max();
             var water = WaterOn(Ground, hydrology.Filled, hydrology.Flow);
 
             foreach (var body in old.Bodies.All)
@@ -105,6 +160,7 @@ namespace Polis.Sim.City
 
             water.UpdateDischarge();
             _water = water;
+            Recomputed?.Invoke();
         }
 
         /// <summary>The depth of the water at every vertex in metres; 0 where the ground is dry.</summary>

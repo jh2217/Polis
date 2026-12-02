@@ -265,6 +265,104 @@ namespace Polis.Sim.City.Tests
             Assert.AreEqual(0.5f, water.Surface.GateFlowOf(gate), 1e-4f);
         }
 
+        [Test]
+        public void Ground_BeforeAnyEdit_IsTheMapsHeights_AndFilledTheMapsFilledHeights()
+        {
+            var map = MapWithRiver(20f);
+
+            var water = new CityWater(map);
+
+            CollectionAssert.AreEqual(map.Heights.Data, water.Ground.Data);
+            CollectionAssert.AreEqual(map.FilledHeights.Data, water.Filled.Data);
+            Assert.AreEqual(map.MaxHeight, water.MaxHeight);
+        }
+
+        [Test]
+        public void Raise_ADamAcrossTheRiver_ShowsInTheGround_AndFloodsTheGroundBehindIt()
+        {
+            var map = MapWithRiver(20f);
+            var water = new CityWater(map);
+            var dam = DamAcrossTheRiver(map);
+
+            water.Raise(dam.Vertices, dam.Height);
+
+            foreach (var (x, y) in dam.Vertices) Assert.AreEqual(Math.Max(map.Heights[x, y], dam.Height), water.Ground[x, y]);
+            Assert.GreaterOrEqual(water.MaxHeight, dam.Height);
+            Assert.AreEqual(water.Ground.Data.Max(), water.MaxHeight);
+            var upstream = map.RiverCourse[0];
+            Assert.Greater(water.Filled[upstream.x, upstream.y], water.Ground[upstream.x, upstream.y], "no reservoir behind the dam");
+            for (int i = 0; i < water.Ground.Data.Length; i++) Assert.GreaterOrEqual(water.Filled.Data[i], water.Ground.Data[i]);
+        }
+
+        [Test]
+        public void Raise_RaisesRecomputedOnce_AndRemoveOnceMore()
+        {
+            var map = MapWithRiver(20f);
+            var water = new CityWater(map);
+            var dam = DamAcrossTheRiver(map);
+            int raised = 0;
+            water.Recomputed += () => raised++;
+
+            var edit = water.Raise(dam.Vertices, dam.Height);
+            Assert.AreEqual(1, raised);
+            Assert.IsTrue(water.Remove(edit));
+            Assert.AreEqual(2, raised);
+            Assert.IsFalse(water.Remove(edit));
+            Assert.AreEqual(2, raised, "removing an edit that is not in place recomputed anyway");
+        }
+
+        [Test]
+        public void Raise_OutsideTheMap_ThrowsAndChangesNothing()
+        {
+            var map = MapWithRiver(20f);
+            var water = new CityWater(map);
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => water.Raise(new[] { (map.Size.X + 5, 0) }, 3));
+
+            CollectionAssert.AreEqual(map.Heights.Data, water.Ground.Data);
+            Assert.AreEqual(0, water.Edits.All.Count);
+        }
+
+        [Test]
+        public void Remove_TheDam_BringsBackTheGroundAndTheFilledGroundExactly()
+        {
+            var map = MapWithRiver(20f);
+            var water = new CityWater(map);
+            var dam = DamAcrossTheRiver(map);
+
+            water.Remove(water.Raise(dam.Vertices, dam.Height));
+
+            CollectionAssert.AreEqual(map.Heights.Data, water.Ground.Data);
+            CollectionAssert.AreEqual(map.FilledHeights.Data, water.Filled.Data);
+        }
+
+        [Test]
+        public void Discharge_BelowADamFillingFromEmpty_FallsBelowWhatTheRiverCarried()
+        {
+            var map = MapWithRiver(1f);
+            var water = new CityWater(map, false);
+            var dam = DamAcrossTheRiver(map);
+            var exit = map.RiverCourse[map.RiverCourse.Count - 1];
+            float before = water.Discharge()[exit.x, exit.y];
+
+            water.Raise(dam.Vertices, dam.Height);
+
+            Assert.Less(water.Discharge()[exit.x, exit.y], before, "the reservoir let the river through while empty");
+        }
+
+        [Test]
+        public void StreamWidth_FollowsTheDischarge_AndIsZeroWhereNoStreamRuns()
+        {
+            var water = new CityWater(MapWithRiver(20f));
+
+            var width = water.StreamWidth();
+            var discharge = water.Discharge();
+
+            CollectionAssert.AreEqual(StreamChannel.WidthOf(discharge).Data, width.Data);
+            Assert.Greater(width.Data.Max(), 0f);
+            Assert.AreEqual(0f, width.Data.Min());
+        }
+
         // Volumes equal to within a millionth, since the recompute shares each body's water out among its vertices.
         private sealed class VolumeComparer : System.Collections.IComparer
         {

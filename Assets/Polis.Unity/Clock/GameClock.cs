@@ -6,9 +6,10 @@ using UnityEngine.InputSystem;
 namespace Polis.Unity.Clock
 {
     /// <summary>
-    /// The game's clock: while playing, it advances game time a season at a time, at the pace set here, and announces
-    /// the seasons due each frame (Ticked) to what advances with it, such as the water (WaterView). It starts again
-    /// from the first spring whenever the MapHost on the same GameObject gets a new map, and stands still without one.
+    /// The game's clock: while playing, it advances game time a season at a time, at the pace set here. The seasons due
+    /// each frame advance the MapHost's water (MapHost.Advance) and are announced (Ticked) to anything else that
+    /// advances with them. It starts again from the first spring whenever the MapHost on the same GameObject gets a new
+    /// map, and stands still without one.
     /// The pause key pauses and resumes it; while paused, the step key advances it one season at a time.
     /// </summary>
     [RequireComponent(typeof(MapHost))]
@@ -77,7 +78,7 @@ namespace Polis.Unity.Clock
                 if (keyboard == null || !keyboard[stepKey].wasPressedThisFrame) return;
                 SeasonsElapsed++;
                 Debug.Log($"GameClock stepped to year {Year}, {CurrentSeason}.");
-                Ticked?.Invoke(1);
+                Advance(1);
                 return;
             }
             int due = _pacer.Advance(Time.deltaTime, secondsPerSeason);
@@ -88,7 +89,14 @@ namespace Polis.Unity.Clock
             }
             if (due == 0) return;
             SeasonsElapsed += due;
-            Ticked?.Invoke(due);
+            Advance(due);
+        }
+
+        // The water advances before anything else hears of the seasons, so whatever reads it then finds it up to date.
+        private void Advance(int seasons)
+        {
+            _host.Advance(seasons);
+            Ticked?.Invoke(seasons);
         }
 
         private void Restart(CityMapState state)

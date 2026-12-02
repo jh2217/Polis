@@ -108,7 +108,6 @@ namespace Polis.Sim.City.Tests
             var state = CityMapGenerator.Generate(new MapSize(24, 24), new SimRng(1), settings);
 
             foreach (float q in state.Discharge.Data) Assert.AreEqual(0f, q);
-            foreach (float w in state.StreamWidth.Data) Assert.AreEqual(0f, w);
         }
 
         [Test]
@@ -130,18 +129,9 @@ namespace Polis.Sim.City.Tests
             {
                 if (state.Discharge[x, y] == 0f) continue;
                 Assert.AreEqual(20f, state.Discharge[x, y], 1e-3f, $"at ({x}, {y})");
-                Assert.Greater(state.StreamWidth[x, y], 0f, $"at ({x}, {y})");
                 columns[x] = true;
             }
             foreach (bool crossed in columns) Assert.IsTrue(crossed);
-        }
-
-        [Test]
-        public void Generate_StreamWidthFollowsTheDischarge()
-        {
-            var state = CityMapGenerator.Generate(new MapSize(24, 24), new SimRng(1), Seeded(8));
-
-            CollectionAssert.AreEqual(StreamChannel.WidthOf(state.Discharge).Data, state.StreamWidth.Data);
         }
 
         [Test]

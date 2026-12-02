@@ -8,7 +8,10 @@ namespace Polis.Unity.Rendering
 {
     /// <summary>
     /// Shows the MapHost's current map on the same GameObject: a terrain mesh colored by a selectable field,
-    /// with an optional grid overlay. Rebuilds whenever the host gets a new map.
+    /// with an optional grid overlay. The mesh and the elevation, depression, discharge and stream fields follow the
+    /// host's water (the ground with the player's edits, and the water flowing on it); the other fields are the map as
+    /// generated. Rebuilds whenever the host gets a new map or its ground changes, and recolors the discharge and
+    /// stream fields as the water advances.
     /// </summary>
     [RequireComponent(typeof(MapHost))]
     public sealed class TerrainView : MonoBehaviour
@@ -63,7 +66,6 @@ namespace Polis.Unity.Rendering
         [SerializeField] private bool showGrid = true;
 
         private MapHost _host;
-        private CityMapState _state;
         private MeshFilter _meshFilter;
         private Material _material;
         private MeshFilter _gridFilter;
@@ -73,11 +75,18 @@ namespace Polis.Unity.Rendering
 
         private void OnEnable()
         {
-            _host.Changed += Rebuild;
-            if (_host.Current != null) Rebuild(_host.Current);
+            _host.Changed += OnMapChanged;
+            _host.GroundChanged += Rebuild;
+            _host.Advanced += OnAdvanced;
+            if (_host.Current != null) Rebuild();
         }
 
-        private void OnDisable() => _host.Changed -= Rebuild;
+        private void OnDisable()
+        {
+            _host.Changed -= OnMapChanged;
+            _host.GroundChanged -= Rebuild;
+            _host.Advanced -= OnAdvanced;
+        }
 
         // Fires when the inspector changes, including in play mode, so the checkbox and field selector act live.
         private void OnValidate()
@@ -86,17 +95,25 @@ namespace Polis.Unity.Rendering
             ApplyFieldTexture();
         }
 
-        private void Rebuild(CityMapState state)
+        private void OnMapChanged(CityMapState state) => Rebuild();
+
+        // The ground does not move as the water advances, but its discharge and the streams it makes do.
+        private void OnAdvanced(int seasons)
         {
-            _state = state;
+            if (shownField == DebugField.Discharge || shownField == DebugField.Streams) ApplyFieldTexture();
+        }
+
+        private void Rebuild()
+        {
+            var ground = _host.Water.Ground;
             EnsureTerrainObject();
 
             // Free the previous mesh so repeated rebuilds don't leak.
             if (_meshFilter.sharedMesh != null) DestroyObject(_meshFilter.sharedMesh);
             if (_gridFilter.sharedMesh != null) DestroyObject(_gridFilter.sharedMesh);
 
-            _meshFilter.sharedMesh = TerrainMeshBuilder.Build(state.Heights);
-            _gridFilter.sharedMesh = TerrainGridBuilder.Build(state.Heights);
+            _meshFilter.sharedMesh = TerrainMeshBuilder.Build(ground);
+            _gridFilter.sharedMesh = TerrainGridBuilder.Build(ground);
             ApplyGridSettings();
             ApplyFieldTexture();
         }
@@ -109,7 +126,7 @@ namespace Polis.Unity.Rendering
 
         private void ApplyFieldTexture()
         {
-            if (_state == null || _material == null) return;
+            if (_host == null || _host.Water == null || _material == null) return;
 
             if (_material.mainTexture != null) DestroyObject(_material.mainTexture);
             _material.mainTexture = ShownTexture();
@@ -117,36 +134,38 @@ namespace Polis.Unity.Rendering
 
         private Texture2D ShownTexture()
         {
+            var state = _host.Current;
+            var water = _host.Water;
             switch (shownField)
             {
                 case DebugField.Flatness:
-                    return Heatmap.ToTexture(_state.Flatness, flatnessColors.Low, flatnessColors.Mid, flatnessColors.High);
+                    return Heatmap.ToTexture(state.Flatness, flatnessColors.Low, flatnessColors.Mid, flatnessColors.High);
                 case DebugField.RockHardness:
-                    return Heatmap.ToTexture(_state.RockHardness, rockHardnessColors.Low, rockHardnessColors.Mid, rockHardnessColors.High);
+                    return Heatmap.ToTexture(state.RockHardness, rockHardnessColors.Low, rockHardnessColors.Mid, rockHardnessColors.High);
                 case DebugField.Temperature:
-                    return Heatmap.ToTexture(_state.Temperature, temperatureRange.x, temperatureRange.y, temperatureColors.Low, temperatureColors.Mid, temperatureColors.High);
+                    return Heatmap.ToTexture(state.Temperature, temperatureRange.x, temperatureRange.y, temperatureColors.Low, temperatureColors.Mid, temperatureColors.High);
                 case DebugField.Precipitation:
-                    return Heatmap.ToTexture(_state.Precipitation, precipitationRange.x, precipitationRange.y, precipitationColors.Low, precipitationColors.Mid, precipitationColors.High);
+                    return Heatmap.ToTexture(state.Precipitation, precipitationRange.x, precipitationRange.y, precipitationColors.Low, precipitationColors.Mid, precipitationColors.High);
                 case DebugField.SurfaceHumidity:
-                    return Heatmap.ToTexture(_state.SurfaceHumidity, 0f, 1f, surfaceHumidityColors.Low, surfaceHumidityColors.Mid, surfaceHumidityColors.High);
+                    return Heatmap.ToTexture(state.SurfaceHumidity, 0f, 1f, surfaceHumidityColors.Low, surfaceHumidityColors.Mid, surfaceHumidityColors.High);
                 case DebugField.Depressions:
-                    return Heatmap.ToTexture(DepressionDepth(), depressionRange.x, depressionRange.y, depressionColors.Low, depressionColors.Mid, depressionColors.High);
+                    return Heatmap.ToTexture(DepressionDepth(water), depressionRange.x, depressionRange.y, depressionColors.Low, depressionColors.Mid, depressionColors.High);
                 case DebugField.Discharge:
-                    return Heatmap.ToTexture(Log10(_state.Discharge), Log10Of(dischargeRange.x), Log10Of(dischargeRange.y),
+                    return Heatmap.ToTexture(Log10(water.Discharge()), Log10Of(dischargeRange.x), Log10Of(dischargeRange.y),
                         dischargeColors.Low, dischargeColors.Mid, dischargeColors.High);
                 case DebugField.Streams:
-                    return Heatmap.ToTexture(_state.StreamWidth, streamWidthRange.x, streamWidthRange.y, streamColors.Low, streamColors.Mid, streamColors.High);
+                    return Heatmap.ToTexture(water.StreamWidth(), streamWidthRange.x, streamWidthRange.y, streamColors.Low, streamColors.Mid, streamColors.High);
                 default:
-                    return Heatmap.ToTexture(_state.Heights, _state.MaxHeight, elevationColors.Low, elevationColors.Mid, elevationColors.High);
+                    return Heatmap.ToTexture(water.Ground, water.MaxHeight, elevationColors.Low, elevationColors.Mid, elevationColors.High);
             }
         }
 
         // How far each vertex lies below the level its depression fills to, in height steps; 0 where the ground drains.
-        private FloatMap DepressionDepth()
+        private static FloatMap DepressionDepth(CityWater water)
         {
-            var depth = new FloatMap(_state.Size);
+            var depth = new FloatMap(water.Map.Size);
             for (int i = 0; i < depth.Data.Length; i++)
-                depth.Data[i] = _state.FilledHeights.Data[i] - _state.Heights.Data[i];
+                depth.Data[i] = water.Filled.Data[i] - water.Ground.Data[i];
             return depth;
         }
 

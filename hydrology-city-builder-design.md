@@ -353,10 +353,6 @@ Shortcuts the code takes on purpose, each with where it stops being right and wh
   - It lasts about a season each time a filling lake crosses a terrace. Sheets under 1 cm turn up only when the level lands that close to a terrace (54 vertices in that season, none after the second year); sheets of 1–5 cm, a few dozen vertices a season in the early years.
   - Rounding the shown depth to the centimetre would hide sheets under 5 mm, but the view would then disagree with gameplay that counts them as wet ground. Rounding inside the simulation would lose water every tick and stall lakes rising less than half a centimetre a season.
   - *Fix* with the depth classes of the per-tile helper (3.3), when the first gameplay reads them: draw the wet class, water a few cm deep, as wet ground, not as water. *Until then*, if the look gets in the way, fade the shader's foam and noise where the water is only a few centimetres deep.
-- **The views show the ground and drainage as generated.** `CityMapState` holds the terrain and its hydrology as generated, and `CityWater` keeps its own effective ground and hydrology, which change with every Recompute.
-  - The Unity side reads the first: `TerrainView` builds the terrain mesh and grid from `state.Heights`, and its Elevation, Depressions, Discharge and Streams debug views from the state's heights, filled heights, discharge and stream width; `WaterView` lays the water over `state.Heights`.
-  - Nothing edits the ground in the scene yet, so nothing shows wrong. Once something does, a dam stays invisible, the water floats over or sinks into the dam's ground, and the debug views show the river as it ran before.
-  - *Fix* with the dam tool (step 29): draw the terrain and the water from `CityWater.Ground`, and those debug views from `CityWater`'s hydrology and `Surface.Discharge`, with the stream width from that live discharge (`StreamChannel.WidthOf`), so `CityMapState.StreamWidth`, which then nothing reads, can go.
 
 ## 8. Reference material
 

@@ -48,7 +48,7 @@ namespace Polis.Sim.City
             var water = CityHydrology.Of(heights, heights, riverCourse, localDischarge);
             var discharge = water.Discharge;
 
-            return new CityMapState(heights, water.Filled, discharge, localDischarge, water.Flow, riverCourse, StreamChannel.WidthOf(discharge), terrain.Flatness, hardness, temperature.Temperature, precipitation.Precipitation, precipitation.SurfaceHumidity);
+            return new CityMapState(heights, water.Filled, discharge, localDischarge, water.Flow, riverCourse, terrain.Flatness, hardness, temperature.Temperature, precipitation.Precipitation, precipitation.SurfaceHumidity);
         }
     }
 }

@@ -9,7 +9,7 @@ namespace Polis.Sim.Edits
     /// the vertices it covers, and the height in height steps it raises them to (a dam's crest) or lowers them to (a
     /// canal's bed). Ground already at or beyond that height is left as it is. Immutable.
     /// </summary>
-    internal sealed class GroundEdit
+    public sealed class GroundEdit
     {
         /// <summary>The vertices the edit covers, each once.</summary>
         public IReadOnlyList<(int x, int y)> Vertices { get; }
