@@ -449,7 +449,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4df25af8a158a1c428e4987c2b44d0e7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Polis.Unity::Polis.Unity.Clock.GameClock
-  secondsPerSeason: 2
+  secondsPerSeason: 0.1
   paused: 0
   pauseKey: 1
   stepKey: 8

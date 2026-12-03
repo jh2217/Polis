@@ -164,35 +164,84 @@ namespace Polis.Sim.City.Tests
         }
 
         [Test]
-        public void Recompute_ADamAcrossTheRiver_FillsItsReservoirAtOnce_AndTheRiverRunsOnOverTheCrest()
+        public void Recompute_ADamAcrossTheRiver_ChangesTheGroundAtOnce_AndTheWaterNotAtAll_UntilTheNextTick()
         {
-            // A small river, whose reservoir still fills within a small share of a season.
-            var map = MapWithRiver(1f);
+            var map = MapWithRiver(20f);
             var water = new CityWater(map);
             var dam = DamAcrossTheRiver(map);
-            double before = AllTheWater(water);
+            var depth = water.Depth().Copy();
+            var discharge = water.Discharge().Copy();
+            var surface = water.SurfaceHeight();
+            var volumes = water.Surface.Bodies.All.Select(b => water.Surface.VolumeOf(b)).ToArray();
 
             water.Edits.Add(dam);
             water.Recompute();
 
+            foreach (var (x, y) in dam.Vertices) Assert.AreEqual(Math.Max(map.Heights[x, y], dam.Height), water.Ground[x, y]);
+            CollectionAssert.AreEqual(map.Heights.Data, water.WaterGround.Data, "the water moved onto the new ground before time passed");
+            CollectionAssert.AreEqual(depth.Data, water.Depth().Data);
+            CollectionAssert.AreEqual(discharge.Data, water.Discharge().Data);
+            CollectionAssert.AreEqual(surface.Data, water.SurfaceHeight().Data);
+            CollectionAssert.AreEqual(volumes, water.Surface.Bodies.All.Select(b => water.Surface.VolumeOf(b)).ToArray());
+            Assert.AreEqual(0.0, water.Surface.ReleasedVolume);
+        }
+
+        [Test]
+        public void Tick_AfterADamAcrossTheRiver_MovesTheWaterOntoTheNewGround_AndFillsItsReservoirWithinTheSeason()
+        {
+            // A small river, whose reservoir fills within the first season.
+            var map = MapWithRiver(1f);
+            var water = new CityWater(map);
+            var dam = DamAcrossTheRiver(map);
+            double before = AllTheWater(water);
+            water.Edits.Add(dam);
+            water.Recompute();
+
+            water.Tick();
+
+            CollectionAssert.AreEqual(water.Ground.Data, water.WaterGround.Data);
             var upstream = map.RiverCourse[0];
             var reservoir = water.Surface.Bodies.At(upstream.x, upstream.y);
             Assert.IsNotNull(reservoir, "no reservoir reaches back to where the river enters");
             Assert.AreEqual(dam.Height, reservoir.SpillLevel);
             Assert.AreEqual(dam.Height * CityScale.MetersPerHeightStep, water.Surface.LevelOf(reservoir), 1e-4f, "the reservoir did not fill");
-            Assert.AreEqual(1f, water.Surface.OutflowLastTick, 0.2f, "the river does not run on over the dam as soon as it is built");
-            // The only water made is what fills the reservoir, which the river brings within a small share of a season.
-            double made = AllTheWater(water) - before;
-            Assert.AreEqual(reservoir.Capacity, made, reservoir.Capacity * 1e-6);
-            Assert.LessOrEqual(made, SurfaceWater.QuickFillShare * SurfaceWater.TickSeconds * 1.0 /* m3/s */);
-
+            Assert.Greater(water.Surface.SpillOf(reservoir), 0f);
+            float filling = water.Surface.OutflowLastTick;
+            double held = (AllTheWater(water) - before) / SurfaceWater.TickSeconds;
+            Assert.Greater(held, 0.0);
             water.Tick();
-            Assert.AreEqual(1f, water.Surface.OutflowLastTick, 0.2f, "once full, the river runs on over the dam");
-            Assert.AreEqual(made, AllTheWater(water) - before, made * 1e-3, "the reservoir held back more water in the season");
+            float full = water.Surface.OutflowLastTick;
+            Assert.AreEqual(1f, full, 0.2f, "once full, the river runs on over the dam");
+            // The lake covers the same ground in both seasons, so the only difference is what filled it.
+            Assert.AreEqual(full - held, filling, 1e-4, "the first season's outflow less what the reservoir held back");
         }
 
         [Test]
-        public void Recompute_RemovingTheDam_ReleasesItsReservoirWithinTheSeason_AndBringsBackTheWaterAsItWas()
+        public void Recompute_TakingTheDamDownBeforeTheNextTick_LeavesNoTrace()
+        {
+            var map = MapWithRiver(20f);
+            var water = new CityWater(map, false);
+            var untouched = new CityWater(map, false);
+            for (int tick = 0; tick < 3; tick++)
+            {
+                water.Tick();
+                untouched.Tick();
+            }
+            var edit = DamAcrossTheRiver(map);
+            var dam = water.AddDam(edit.Vertices[0], edit.Vertices[edit.Vertices.Count - 1], edit.Height);
+
+            water.RemoveDam(dam);
+            water.Tick();
+            untouched.Tick();
+
+            CollectionAssert.AreEqual(untouched.Depth().Data, water.Depth().Data);
+            CollectionAssert.AreEqual(untouched.Discharge().Data, water.Discharge().Data);
+            Assert.AreEqual(AllTheWater(untouched), AllTheWater(water), AllTheWater(untouched) * 1e-9);
+            Assert.AreEqual(0.0, water.Surface.ReleasedVolume);
+        }
+
+        [Test]
+        public void Tick_AfterTheDamIsTakenDown_ReleasesItsReservoirWithinTheSeason_AndBringsBackTheRiver()
         {
             var map = MapWithRiver(20f);
             var water = new CityWater(map);
@@ -201,19 +250,19 @@ namespace Polis.Sim.City.Tests
             water.Edits.Add(dam);
             water.Recompute();
             for (int tick = 0; tick < 4; tick++) water.Tick();
+            var upstream = map.RiverCourse[0];
+            double held = water.Surface.VolumeOf(water.Surface.Bodies.At(upstream.x, upstream.y));
             double before = AllTheWater(water);
 
             water.Edits.Remove(dam);
             water.Recompute();
 
             Assert.AreEqual(before, AllTheWater(water), before * 1e-9, "the recompute made or lost water");
-            Assert.AreEqual(bodies, water.Surface.Bodies.All.Count);
             CollectionAssert.AreEqual(map.Heights.Data, water.Ground.Data);
-            double released = water.Surface.ReleasedVolume;
-            Assert.Greater(released, 0.0, "nothing released the reservoir's water");
             water.Tick();
+            Assert.AreEqual(bodies, water.Surface.Bodies.All.Count);
             Assert.AreEqual(0.0, water.Surface.ReleasedVolume);
-            Assert.Less(AllTheWater(water), before - 0.9 * released, "the reservoir's water did not run off within the season");
+            Assert.Less(AllTheWater(water), before - 0.9 * held, "the reservoir's water did not run off within the season");
             Assert.AreEqual(20f, water.Surface.OutflowLastTick, 0.5f);
             water.Tick();
             Assert.AreEqual(20f, water.Surface.OutflowLastTick, 0.5f);
@@ -227,12 +276,12 @@ namespace Polis.Sim.City.Tests
             water.Edits.Add(DamAcrossTheRiver(map));
             var gate = GateThroughTheDam(map, 0.5f);
             water.Gates.Add(gate);
-            water.Recompute();
-            var reservoir = water.Surface.Bodies.At(gate.Inlet.x, gate.Inlet.y);
-            Assert.IsNotNull(reservoir);
             double before = AllTheWater(water);
+            water.Recompute();
 
             water.Tick();
+            var reservoir = water.Surface.Bodies.At(gate.Inlet.x, gate.Inlet.y);
+            Assert.IsNotNull(reservoir);
             Assert.AreEqual(0.5f, water.Surface.GateFlowOf(gate), 1e-4f);
             float first = water.Surface.OutflowLastTick;
             double held = (AllTheWater(water) - before) / SurfaceWater.TickSeconds;
@@ -337,17 +386,20 @@ namespace Polis.Sim.City.Tests
         }
 
         [Test]
-        public void Discharge_BelowADamFillingFromEmpty_FallsBelowWhatTheRiverCarried()
+        public void Discharge_BelowADamFillingFromEmpty_FallsBelowWhatTheRiverCarried_InTheSeasonItFills()
         {
             var map = MapWithRiver(1f);
-            var water = new CityWater(map, false);
+            var water = new CityWater(map);
             var dam = DamAcrossTheRiver(map);
             var exit = map.RiverCourse[map.RiverCourse.Count - 1];
             float before = water.Discharge()[exit.x, exit.y];
 
             water.AddDam(dam.Vertices[0], dam.Vertices[dam.Vertices.Count - 1], dam.Height);
+            Assert.AreEqual(before, water.Discharge()[exit.x, exit.y], "the river changed before time passed");
 
-            Assert.Less(water.Discharge()[exit.x, exit.y], before, "the reservoir let the river through while empty");
+            water.Tick();
+
+            Assert.Less(water.Discharge()[exit.x, exit.y], before, "the reservoir let the whole river through while filling");
         }
 
         [Test]

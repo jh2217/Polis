@@ -78,7 +78,7 @@ Builds about 400 dams across the scene's river (both directions, two lengths, tw
 seasons after each (default 30, from `empty` or `settled`) and flags a dam that makes the water do what no edit to the
 ground should: a stream wetting ground away from the river and the dam, a route the drainage says carries the river over
 dry land that the live water does not carry, water lost on its way off the map, or a negative or non-finite discharge.
-It exits with code 1 if any dam is flagged; `list` prints every one instead of the first five. Run it after any change
+With 0 seasons it checks instead that the dam changed neither depth nor discharge, since the water follows an edit only at the next tick. It exits with code 1 if any dam is flagged; `list` prints every one instead of the first five. Run it after any change
 to the drainage or to the edits; it flags 378 of the 419 dams if the river's course above a dam stops steering the
 water. For a new kind of edit (a canal, a gate), copy it and rewrite what it builds.
 

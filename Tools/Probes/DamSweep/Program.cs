@@ -22,8 +22,9 @@ using Polis.Sim.Grids;
 // (The dam's own vertices and the ground within two vertices of them are left out of the first two checks: the crest is
 // dry ground the course runs over, and the spill leaves from its end.)
 // Exit code 1 if any dam is flagged; `list` prints every flagged dam instead of the first few. With 0 seasons it checks the
-// state right after the dam, before any tick: its reservoir is then already full, where the river fills it within a
-// small share of a season (SurfaceWater.QuickFillShare), and the river runs on over it.
+// state right after the dam, before any tick: a dam changes the ground at once but the water only at the next tick, so the
+// depth and discharge must be exactly what they were before it (only that check applies then; take the dam down
+// again and nothing has happened).
 static class Program
 {
     static int Main(string[] args)
@@ -54,6 +55,8 @@ static class Program
             var water = new CityWater(map, settled);
             for (int t = 0; t < 6; t++) water.Tick();
             var wetBefore = Wet(water.Depth());
+            var depthBefore = water.Depth().Copy();
+            var dischargeBefore = water.Discharge().Copy();
 
             var (cx, cy) = course[i];
             (int x, int y) start = alongX ? (cx - half, cy) : (cx, cy - half), end = alongX ? (cx + half, cy) : (cx, cy + half);
@@ -72,10 +75,14 @@ static class Program
                 for (int dy = -2; dy <= 2; dy++)
                     atDam.Add((vx + dx, vy + dy));
             var problems = new List<string>();
+            if (seasons == 0 && (!water.Depth().Data.SequenceEqual(depthBefore.Data) || !water.Discharge().Data.SequenceEqual(dischargeBefore.Data)))
+                problems.Add("the dam changed the water before any time passed");
             var depth = water.Depth();
             var live = water.Discharge();
             var statics = CityHydrology.Of(map.Heights, water.Ground, course, map.LocalDischarge).Discharge;
 
+            if (seasons > 0)
+            {
             var strays = Wet(depth).Where(v => !wetBefore.Contains(v) && !nearCourse.Contains(v) && !atDam.Contains(v) && water.Surface.Bodies.At(v.x, v.y) == null).ToList();
             if (strays.Count > 0) problems.Add($"{strays.Count} stream vertices newly wet away from the river, from {strays.Min()} (e.g. {strays[0]})");
 
@@ -90,6 +97,7 @@ static class Program
                 if (water.Surface.OutflowLastTick < 0.95f * inflow) problems.Add($"only {water.Surface.OutflowLastTick:F2} of {inflow:F2} m3/s leaves the map");
 
             if (live.Data.Any(v => float.IsNaN(v) || float.IsInfinity(v) || v < 0f)) problems.Add("a discharge is negative or not finite");
+            }
 
             if (problems.Count == 0) continue;
             flagged++;

@@ -22,14 +22,6 @@ namespace Polis.Sim.Water
         /// </summary>
         public const float TickSeconds = 365.25f * 24f * 3600f / 4f;
 
-        /// <summary>
-        /// The share of a tick that a body filling within it counts as already full when the water is brought up to date
-        /// without time passing (SettleQuickBodies): a hundredth, 22 hours of a season. A stylistic choice: far enough from
-        /// a season that the water has plainly filled the body by its end, and long enough to take in a reservoir of a
-        /// river of any size.
-        /// </summary>
-        public const float QuickFillShare = 0.01f;
-
         // Where the water stands against a gate's cutoff (GateCutoff) in SolveBody: below it, so the gate passes
         // nothing; at it, so the gate passes only the water still arriving there; or above it, so it passes its rate.
         private const byte Dry = 0, AtCutoff = 1, Flowing = 2;
@@ -246,21 +238,6 @@ namespace Polis.Sim.Water
         /// to the ground, before time moves on.
         /// </summary>
         public void UpdateDischarge() => Route(PassingBody, TickSeconds, false);
-
-        /// <summary>
-        /// UpdateDischarge, but a body that the water reaching it fills within QuickFillShare of a tick is filled first, to
-        /// its capacity, and passes on what then overflows: a reservoir across a river is full, and the river runs on over
-        /// it, at once after the change to the ground that made it, as it would be within the first day of the next tick.
-        /// Bodies that fill more slowly keep their volume. The water the filled bodies take in is made, up to their
-        /// capacity, not drawn from anything: the tick that follows starts them full, as if the river had filled them
-        /// before it.
-        /// </summary>
-        public void SettleQuickBodies()
-        {
-            _gateFlow.Clear();
-            Route((body, reaching) => FillsQuickly(body, reaching) ? SolveBody(body, reaching, double.PositiveInfinity) : PassingBody(body, reaching),
-                TickSeconds, false);
-        }
 
         /// <summary>Advances the water by TickSeconds, a season: Advance(TickSeconds).</summary>
         public void Tick() => Advance(TickSeconds);
@@ -538,17 +515,6 @@ namespace Polis.Sim.Water
                 PassGate(gates[g], flow);
             }
             return share;
-        }
-
-        // Whether `reaching` m3/s fills the body within QuickFillShare of a tick, whatever its surface then loses and its
-        // gates draw: it ends full if the net inflow at its capacity, the lowest along the way, is above 0 and fills it
-        // from its volume in that time.
-        private bool FillsQuickly(WaterBody body, float reaching)
-        {
-            int id = body.Id;
-            double net = reaching + _submergedChange[id][body.Vertices.Count];
-            foreach (var gate in _bodyGates[id]) net -= gate.Rate;
-            return net > 0 && (body.Capacity - _volume[id]) / net <= QuickFillShare * TickSeconds;
         }
 
         // What the body passes on while it keeps its volume: what reaches it less what its surface loses and its

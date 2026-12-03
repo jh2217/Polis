@@ -5,9 +5,9 @@ namespace Polis.Unity.Rendering
 {
     /// <summary>
     /// Shows the host's water on the same GameObject: rivers, streams and lakes, drawn with the Polis/Water shader over
-    /// the host's ground (the terrain with the player's edits). Redraws whenever the host gets a new map, its ground
-    /// changes, or its water advances, which the GameClock on the same GameObject does a season at a time; without one
-    /// the water stays as it started. Add it next to a TerrainView.
+    /// the ground it lies on (CityWater.WaterGround). Redraws whenever the host gets a new map or its water advances, which
+    /// the GameClock on the same GameObject does a season at a time; without one the water stays as it started. An edit to
+    /// the ground does not redraw it: the water follows the edit at the next advance. Add it next to a TerrainView.
     /// </summary>
     [RequireComponent(typeof(MapHost))]
     public sealed class WaterView : MonoBehaviour
@@ -28,7 +28,6 @@ namespace Polis.Unity.Rendering
         private void OnEnable()
         {
             _host.MapReplaced += OnMapReplaced;
-            _host.GroundEdited += Redraw;
             _host.Advanced += OnAdvanced;
             if (_host.Current != null) Redraw();
         }
@@ -36,7 +35,6 @@ namespace Polis.Unity.Rendering
         private void OnDisable()
         {
             _host.MapReplaced -= OnMapReplaced;
-            _host.GroundEdited -= Redraw;
             _host.Advanced -= OnAdvanced;
         }
 
@@ -59,7 +57,7 @@ namespace Polis.Unity.Rendering
             EnsureWaterObject();
             // Free the previous mesh so repeated redraws don't leak.
             if (_meshFilter.sharedMesh != null) DestroyObject(_meshFilter.sharedMesh);
-            _meshFilter.sharedMesh = WaterMeshBuilder.Build(water.Ground, water.SurfaceHeight(), water.Depth());
+            _meshFilter.sharedMesh = WaterMeshBuilder.Build(water.WaterGround, water.SurfaceHeight(), water.Depth());
         }
 
         private void LogTimings()
