@@ -110,6 +110,66 @@ namespace Polis.Sim.City.Tests
         }
 
         [Test]
+        public void Of_ADamAcrossTheRiver_LeavesALowerValleyOnTheEntryEdgeDraining()
+        {
+            // 12 by 12 tiles of floodplain at 5 steps, the river's channel at 4 along y = 6 from the west edge, and a
+            // lower valley at 2 in the corner south of it, running off the same edge.
+            var terrain = new HeightMap(12, 12);
+            for (int y = 0; y <= 12; y++)
+            for (int x = 0; x <= 12; x++)
+                terrain[x, y] = y >= 9 && x <= 3 ? 2 : 5;
+            var course = Enumerable.Range(0, 13).Select(x => (x, 6)).ToList();
+            foreach (var (x, y) in course) terrain[x, y] = 4;
+            var ground = terrain.Copy();
+            for (int y = 0; y <= 12; y++) ground[6, y] = Math.Max(ground[6, y], 7);
+            var local = new FloatMap(12, 12);
+            local[0, 6] = 20f;
+
+            var result = CityHydrology.Of(terrain, ground, course, local);
+
+            // The river's own valley is held back: the entry and the floodplain beside it on the edge.
+            foreach (var y in new[] { 5, 6, 7, 8 })
+                Assert.IsNotNull(result.Flow[0, y], $"edge vertex (0, {y}) drains off the map");
+            // The lower valley is not part of the reservoir: it still runs off the map, and nothing fills there.
+            foreach (var y in new[] { 9, 10, 11, 12 })
+            {
+                Assert.IsNull(result.Flow[0, y], $"edge vertex (0, {y}), in the lower valley, no longer drains off the map");
+                Assert.AreEqual(2, result.Filled[0, y]);
+            }
+        }
+
+        [Test]
+        public void Of_ADamAcrossTheRiver_DrainsLevelGroundBesideTheReservoirIntoTheCourse()
+        {
+            // 12 by 12 tiles of high ground (10 steps) with a floodplain at 5 along y = 3 to 9, the river's channel at 4 along y = 6, dammed to 7 at x = 8.
+            // The reservoir backs up over the floodplain; its flat water drains into the river's course above the dam,
+            // not away across the flat on a route of its own.
+            var terrain = new HeightMap(12, 12);
+            for (int y = 0; y <= 12; y++)
+            for (int x = 0; x <= 12; x++)
+                terrain[x, y] = y >= 3 && y <= 9 ? 5 : 10;
+            var course = Enumerable.Range(0, 13).Select(x => (x, 6)).ToList();
+            foreach (var (x, y) in course) terrain[x, y] = 4;
+            var ground = terrain.Copy();
+            for (int y = 0; y <= 12; y++) ground[8, y] = 7;
+            var local = new FloatMap(12, 12);
+            local[0, 6] = 20f;
+
+            var result = CityHydrology.Of(terrain, ground, course, local);
+
+            foreach (var start in new[] { (3, 3), (3, 9), (6, 4), (6, 8) })
+            {
+                (int x, int y)? at = start;
+                int steps = 0;
+                while (at != null && at.Value.y != 6 && steps++ < 40)
+                    at = result.Flow.Downstream(at.Value.x, at.Value.y);
+                Assert.IsNotNull(at, $"water from {start} leaves the map");
+                Assert.AreEqual(6, at.Value.y, $"water from {start} does not reach the river's course");
+                Assert.LessOrEqual(steps, 7, $"water from {start} takes {steps} steps to reach the course");
+            }
+        }
+
+        [Test]
         public void Of_ADamAcrossTheRiver_LeavesItFlowingBelowTheDam()
         {
             var map = MapWithRiver();

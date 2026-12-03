@@ -292,11 +292,13 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 384019419}
-  - component: {fileID: 384019420}
   - component: {fileID: 384019422}
+  - component: {fileID: 384019425}
+  - component: {fileID: 384019427}
+  - component: {fileID: 384019420}
   - component: {fileID: 384019423}
   - component: {fileID: 384019424}
-  - component: {fileID: 384019425}
+  - component: {fileID: 384019426}
   m_Layer: 0
   m_Name: GenerationPreview
   m_TagString: Untagged
@@ -379,7 +381,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4c97502f5b804a24c9134c6ea9ab250e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Polis.Unity::Polis.Unity.TerrainView
-  shownField: 2
+  shownField: 0
   elevationColors:
     Low: {r: 0.05, g: 0.1, b: 0.4, a: 1}
     Mid: {r: 0.2, g: 0.65, b: 0.25, a: 1}
@@ -448,6 +450,41 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Polis.Unity::Polis.Unity.Clock.GameClock
   secondsPerSeason: 2
+  paused: 0
+  pauseKey: 1
+  stepKey: 8
+--- !u!114 &384019426
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 384019418}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: acdc959305498334b903cf661cf237f9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Polis.Unity::Polis.Unity.Rendering.DamView
+  color: {r: 0.5, g: 0.45, b: 0.38, a: 1}
+--- !u!114 &384019427
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 384019418}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 85d813c6edd5b374188bcb7acffd44d5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Polis.Unity::Polis.Unity.DamPlacer
+  buildKey: 16
+  cancelKey: 60
+  raiseCrestKey: 67
+  lowerCrestKey: 66
+  viewCamera: {fileID: 0}
+  allowedColor: {r: 0.3, g: 0.9, b: 0.4, a: 0.55}
+  refusedColor: {r: 0.95, g: 0.25, b: 0.2, a: 0.55}
 --- !u!1 &410087039
 GameObject:
   m_ObjectHideFlags: 0

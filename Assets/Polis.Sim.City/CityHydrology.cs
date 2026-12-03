@@ -11,8 +11,10 @@ namespace Polis.Sim.City
     /// player's edits), so both follow the same rules.
     ///
     /// The major river's course drains as an outlet and its water follows the course. A dam across the course (a course
-    /// vertex raised above the terrain by an edit) cuts it: only the course below the last cut
-    /// still drains and steers the water, and the ground above it is ordinary ground, where a reservoir can form. While
+    /// vertex raised above the terrain by an edit) cuts it: only the course below the last cut still drains, and the
+    /// ground above it is ordinary ground, where a reservoir can form. The whole course keeps steering the water, so the
+    /// reservoir stays the river's own valley: the river runs down its course into it and level ground beside it still
+    /// drains into the course instead of along routes of its own. While
     /// the course is cut, the valley where the river enters, on the map's edge, does not drain either, up to the height
     /// of the most upstream cut (a dam's crest): beyond the edge stands more of the same reservoir, so it cannot run out
     /// of the map there.
@@ -51,10 +53,10 @@ namespace Polis.Sim.City
                 throw new ArgumentException("The major river's course must enter on the map's edge.", nameof(riverCourse));
             var (course, cutHeight) = DrainingCourse(terrain, ground, riverCourse);
             bool cut = course.Count < riverCourse.Count;
-            var closedEdge = cut ? EntryValley(ground, riverCourse[0], cutHeight) : null;
+            var closedEdge = cut ? EntryValley(terrain, ground, riverCourse[0], cutHeight) : null;
 
             var filled = PitFilling.Filled(ground, course, closedEdge);
-            var flow = FlowDirectionGenerator.Generate(filled, course, closedEdge);
+            var flow = FlowDirectionGenerator.Generate(filled, riverCourse, closedEdge);
             return new Result(filled, flow, FlowAccumulation.Accumulated(flow, localDischarge));
         }
 
@@ -81,19 +83,21 @@ namespace Polis.Sim.City
 
         // The valley on the edge where the river enters: its entry vertex, and the edge vertices either side of it out
         // to where the ground first rises above `height` steps, or more than a step above the entry (the channel lies a
-        // step below the floodplain), whichever is higher. Either side means every way along the edge from the entry:
-        // the two ways along its side, or along both sides from a corner.
-        private static List<(int x, int y)> EntryValley(HeightMap ground, (int x, int y) entry, int height)
+        // step below the floodplain), whichever is higher, or first falls below the river's channel at the entry, which
+        // is a valley of its own and stays a way out. Either side means every way along the edge from the entry: the
+        // two ways along its side, or along both sides from a corner.
+        private static List<(int x, int y)> EntryValley(HeightMap terrain, HeightMap ground, (int x, int y) entry, int height)
         {
             var vertices = ground.VertexSize;
             int highest = Math.Max(ground[entry.x, entry.y] + 1, height);
+            int channel = terrain[entry.x, entry.y];
             var floor = new List<(int x, int y)> { entry };
             foreach (var direction in CardinalDirections.All)
             {
                 var (dx, dy) = direction.Step();
                 if (!vertices.Contains(entry.x + dx, entry.y + dy) || !vertices.OnEdge(entry.x + dx, entry.y + dy)) continue;
                 int x = entry.x + dx, y = entry.y + dy;
-                while (vertices.Contains(x, y) && ground[x, y] <= highest)
+                while (vertices.Contains(x, y) && ground[x, y] <= highest && ground[x, y] >= channel)
                 {
                     floor.Add((x, y));
                     x += dx;

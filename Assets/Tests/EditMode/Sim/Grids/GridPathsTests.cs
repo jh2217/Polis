@@ -98,5 +98,70 @@ namespace Polis.Sim.Tests.Grids
             Assert.Throws<ArgumentOutOfRangeException>(() => GridPaths.Cheapest(Vertices, (-1, 0), (3, 3), Flat));
             Assert.Throws<ArgumentOutOfRangeException>(() => GridPaths.Cheapest(Vertices, (0, 0), (12, 3), Flat));
         }
+
+        [Test]
+        public void Line_AlongAnAxis_IsTheStraightRunOfVertices()
+        {
+            CollectionAssert.AreEqual(new[] { (2, 3), (3, 3), (4, 3), (5, 3) }, GridPaths.Line((2, 3), (5, 3)));
+            CollectionAssert.AreEqual(new[] { (4, 5), (4, 4), (4, 3) }, GridPaths.Line((4, 5), (4, 3)));
+        }
+
+        [Test]
+        public void Line_ToItself_IsThatVertexAlone()
+        {
+            CollectionAssert.AreEqual(new[] { (3, 3) }, GridPaths.Line((3, 3), (3, 3)));
+        }
+
+        [Test]
+        public void Line_BetweenAnyTwoVertices_RunsAlongTileSidesOnly_FromStartToEnd_WithoutDetours()
+        {
+            var rng = new Random(5);
+            for (int i = 0; i < 300; i++)
+            {
+                var a = (rng.Next(0, 20), rng.Next(0, 20));
+                var b = (rng.Next(0, 20), rng.Next(0, 20));
+
+                var line = GridPaths.Line(a, b);
+
+                Assert.AreEqual(a, line[0]);
+                Assert.AreEqual(b, line[line.Count - 1]);
+                Assert.AreEqual(Math.Abs(a.Item1 - b.Item1) + Math.Abs(a.Item2 - b.Item2) + 1, line.Count, $"{a} to {b}");
+                for (int k = 1; k < line.Count; k++)
+                    Assert.AreEqual(1, Math.Abs(line[k].x - line[k - 1].x) + Math.Abs(line[k].y - line[k - 1].y), $"{a} to {b} at {k}");
+            }
+        }
+
+        [Test]
+        public void Line_IsTheSameChainFromEitherEnd()
+        {
+            var rng = new Random(6);
+            for (int i = 0; i < 300; i++)
+            {
+                var a = (rng.Next(0, 20), rng.Next(0, 20));
+                var b = (rng.Next(0, 20), rng.Next(0, 20));
+
+                var forward = GridPaths.Line(a, b);
+                var backward = GridPaths.Line(b, a);
+                backward.Reverse();
+
+                CollectionAssert.AreEqual(forward, backward, $"{a} to {b}");
+            }
+        }
+
+        [Test]
+        public void Line_StaysWithinATileOfTheStraightLine()
+        {
+            var rng = new Random(7);
+            for (int i = 0; i < 300; i++)
+            {
+                var a = (rng.Next(0, 40), rng.Next(0, 40));
+                var b = (rng.Next(0, 40), rng.Next(0, 40));
+                if (a == b) continue;
+                var straight = new List<(float x, float y)> { (a.Item1, a.Item2), (b.Item1, b.Item2) };
+
+                foreach (var (x, y) in GridPaths.Line(a, b))
+                    Assert.Less(Polyline.DistanceToLine(straight, x, y), 1f, $"{a} to {b} at ({x}, {y})");
+            }
+        }
     }
 }

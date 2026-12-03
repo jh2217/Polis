@@ -67,6 +67,7 @@ namespace Polis.Unity.Rendering
 
         private MapHost _host;
         private MeshFilter _meshFilter;
+        private MeshCollider _collider;
         private Material _material;
         private MeshFilter _gridFilter;
         private Material _gridMaterial;
@@ -113,6 +114,8 @@ namespace Polis.Unity.Rendering
             if (_gridFilter.sharedMesh != null) DestroyObject(_gridFilter.sharedMesh);
 
             _meshFilter.sharedMesh = TerrainMeshBuilder.Build(ground);
+            // The collider lets the pointer find a vertex under it (DamPlacer); the same mesh serves as its shape.
+            _collider.sharedMesh = _meshFilter.sharedMesh;
             _gridFilter.sharedMesh = TerrainGridBuilder.Build(ground);
             ApplyGridSettings();
             ApplyFieldTexture();
@@ -188,6 +191,7 @@ namespace Polis.Unity.Rendering
             var go = new GameObject("Terrain");
             go.transform.SetParent(transform, false);
             _meshFilter = go.AddComponent<MeshFilter>();
+            _collider = go.AddComponent<MeshCollider>();
 
             var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture");
             _material = new Material(shader);

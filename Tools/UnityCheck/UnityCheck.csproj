@@ -16,6 +16,8 @@
     <Reference Include="$(UnityEditorDir)Data/Managed/UnityEngine/UnityEngine.CoreModule.dll" />
     <Reference Include="$(UnityEditorDir)Data/Managed/UnityEngine/UnityEngine.InputLegacyModule.dll" />
     <Reference Include="$(UnityEditorDir)Data/Managed/UnityEngine/UnityEngine.InputModule.dll" />
+    <Reference Include="$(UnityEditorDir)Data/Managed/UnityEngine/UnityEngine.PhysicsModule.dll" />
+    <Reference Include="$(UnityEditorDir)Data/Managed/UnityEngine/UnityEngine.IMGUIModule.dll" />
     <Reference Include="$(PolisRoot)Library/ScriptAssemblies/Unity.InputSystem.dll" />
     <PackageReference Include="NUnit" Version="3.14.0" />
   </ItemGroup>

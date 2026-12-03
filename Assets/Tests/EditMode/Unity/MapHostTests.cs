@@ -82,18 +82,18 @@ namespace Polis.Unity.Tests
         }
 
         [Test]
-        public void GroundChanged_IsRaisedWhenTheWatersGroundIsEdited_ButNotByAnOldMapsWater()
+        public void GroundEdited_IsRaisedWhenTheWatersGroundIsEdited_ButNotByAnOldMapsWater()
         {
             _host.Set(SmallMap());
             var old = _host.Water;
             _host.Set(SmallMap(2));
             int raised = 0;
             _host.GroundEdited += () => raised++;
-            var column = new[] { (12, 0), (12, 1), (12, 2) };
+            int crest = _host.Water.Ground[12, 0] + 2;
 
-            _host.Water.Raise(column, 5);
+            _host.Water.AddDam((12, 0), (12, 2), crest);
             Assert.AreEqual(1, raised);
-            old.Raise(column, 5);
+            old.AddDam((12, 0), (12, 2), old.Ground[12, 0] + 2);
 
             Assert.AreEqual(1, raised, "the replaced map's water still reports to the host");
         }

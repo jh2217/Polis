@@ -278,13 +278,13 @@ namespace Polis.Sim.City.Tests
         }
 
         [Test]
-        public void Raise_ADamAcrossTheRiver_ShowsInTheGround_AndFloodsTheGroundBehindIt()
+        public void AddDam_AcrossTheRiver_ShowsInTheGround_AndFloodsTheGroundBehindIt()
         {
             var map = MapWithRiver(20f);
             var water = new CityWater(map);
             var dam = DamAcrossTheRiver(map);
 
-            water.Raise(dam.Vertices, dam.Height);
+            water.AddDam(dam.Vertices[0], dam.Vertices[dam.Vertices.Count - 1], dam.Height);
 
             foreach (var (x, y) in dam.Vertices) Assert.AreEqual(Math.Max(map.Heights[x, y], dam.Height), water.Ground[x, y]);
             Assert.GreaterOrEqual(water.MaxHeight, dam.Height);
@@ -295,7 +295,7 @@ namespace Polis.Sim.City.Tests
         }
 
         [Test]
-        public void Raise_RaisesRecomputedOnce_AndRemoveOnceMore()
+        public void AddDam_RaisesRecomputedOnce_AndRemoveDamOnceMore()
         {
             var map = MapWithRiver(20f);
             var water = new CityWater(map);
@@ -303,24 +303,27 @@ namespace Polis.Sim.City.Tests
             int raised = 0;
             water.Recomputed += () => raised++;
 
-            var edit = water.Raise(dam.Vertices, dam.Height);
+            var built = water.AddDam(dam.Vertices[0], dam.Vertices[dam.Vertices.Count - 1], dam.Height);
             Assert.AreEqual(1, raised);
-            Assert.IsTrue(water.Remove(edit));
+            CollectionAssert.AreEqual(new[] { built }, water.Dams);
+            Assert.IsTrue(water.RemoveDam(built));
             Assert.AreEqual(2, raised);
-            Assert.IsFalse(water.Remove(edit));
-            Assert.AreEqual(2, raised, "removing an edit that is not in place recomputed anyway");
+            Assert.AreEqual(0, water.Dams.Count);
+            Assert.IsFalse(water.RemoveDam(built));
+            Assert.AreEqual(2, raised, "removing a dam that is not standing recomputed anyway");
         }
 
         [Test]
-        public void Raise_OutsideTheMap_ThrowsAndChangesNothing()
+        public void AddDam_ThatCannotBeBuilt_ThrowsAndChangesNothing()
         {
             var map = MapWithRiver(20f);
             var water = new CityWater(map);
 
-            Assert.Throws<ArgumentOutOfRangeException>(() => water.Raise(new[] { (map.Size.X + 5, 0) }, 3));
+            Assert.Throws<ArgumentException>(() => water.AddDam((map.Size.X + 5, 0), (0, 0), 3));
 
             CollectionAssert.AreEqual(map.Heights.Data, water.Ground.Data);
             Assert.AreEqual(0, water.Edits.All.Count);
+            Assert.AreEqual(0, water.Dams.Count);
         }
 
         [Test]
@@ -330,7 +333,7 @@ namespace Polis.Sim.City.Tests
             var water = new CityWater(map);
             var dam = DamAcrossTheRiver(map);
 
-            water.Remove(water.Raise(dam.Vertices, dam.Height));
+            water.RemoveDam(water.AddDam(dam.Vertices[0], dam.Vertices[dam.Vertices.Count - 1], dam.Height));
 
             CollectionAssert.AreEqual(map.Heights.Data, water.Ground.Data);
             CollectionAssert.AreEqual(map.FilledHeights.Data, water.Filled.Data);
@@ -345,7 +348,7 @@ namespace Polis.Sim.City.Tests
             var exit = map.RiverCourse[map.RiverCourse.Count - 1];
             float before = water.Discharge()[exit.x, exit.y];
 
-            water.Raise(dam.Vertices, dam.Height);
+            water.AddDam(dam.Vertices[0], dam.Vertices[dam.Vertices.Count - 1], dam.Height);
 
             Assert.Less(water.Discharge()[exit.x, exit.y], before, "the reservoir let the river through while empty");
         }

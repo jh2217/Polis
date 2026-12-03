@@ -17,6 +17,7 @@ namespace Polis.Sim.City
     /// </summary>
     public sealed class CityWater
     {
+        private readonly List<Dam> _dams = new List<Dam>();
         private SurfaceWater _water;
 
         /// <summary>The map the water lies on.</summary>
@@ -67,29 +68,33 @@ namespace Polis.Sim.City
         /// <summary>Advances the water by a season of game time (SurfaceWater.TickSeconds).</summary>
         public void Tick() => _water.Tick();
 
+        /// <summary>The dams built, oldest first.</summary>
+        public IReadOnlyList<Dam> Dams => _dams;
+
+        /// <summary>Whether a dam from start to end with the given crest can be built on the ground now, and if not, why.</summary>
+        public DamProblem CheckDam((int x, int y) start, (int x, int y) end, int crest) => Dam.Check(Ground, start, end, crest);
+
         /// <summary>
-        /// Raises the ground at the vertices to `height` steps where it is lower, as a dam does to its crest, and brings
-        /// the water up to date (Recompute). Returns the edit, to give to Remove.
+        /// Builds a dam: raises the line of vertices from start to end to `crest` height steps where it is lower, and
+        /// brings the water up to date (Recompute).
         /// </summary>
-        /// <exception cref="ArgumentException">vertices is empty.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">height is negative, or a vertex lies outside the map.</exception>
-        public GroundEdit Raise(IEnumerable<(int x, int y)> vertices, int height)
+        /// <exception cref="ArgumentException">The dam cannot be built there (CheckDam); the message says why.</exception>
+        public Dam AddDam((int x, int y) start, (int x, int y) end, int crest)
         {
-            var edit = GroundEdit.Raise(vertices, height);
-            Edits.Add(edit);
-            try { Recompute(); }
-            catch
-            {
-                Edits.Remove(edit);
-                throw;
-            }
-            return edit;
+            var problem = CheckDam(start, end, crest);
+            if (problem != DamProblem.None) throw new ArgumentException($"A dam cannot be built there: {problem}.");
+            var dam = new Dam(start, end, crest);
+            Edits.Add(dam.Edit);
+            _dams.Add(dam);
+            Recompute();
+            return dam;
         }
 
-        /// <summary>Removes an edit made with Raise, bringing the ground back as it would be without it, and brings the water up to date. False, and nothing changes, if the edit is not in place.</summary>
-        public bool Remove(GroundEdit edit)
+        /// <summary>Takes a dam down, bringing the ground back as it would be without it, and brings the water up to date. False, and nothing changes, if it is not standing.</summary>
+        public bool RemoveDam(Dam dam)
         {
-            if (!Edits.Remove(edit)) return false;
+            if (!_dams.Remove(dam)) return false;
+            Edits.Remove(dam.Edit);
             Recompute();
             return true;
         }
