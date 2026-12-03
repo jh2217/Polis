@@ -186,7 +186,8 @@ namespace Polis.Unity
         {
             if (!TryRaycast(mouse, out var hit)) return;
             var handle = hit.collider.GetComponentInParent<DamHandle>();
-            if (handle != null) _host.Water.RemoveDam(handle.Dam);
+            if (handle == null || !_host.Water.RemoveDam(handle.Dam)) return;
+            Debug.Log($"DamPlacer: dam removed, from {handle.Dam.Start} to {handle.Dam.End}, crest {handle.Dam.Crest} steps.");
         }
 
         private bool TryRaycast(Mouse mouse, out RaycastHit hit)

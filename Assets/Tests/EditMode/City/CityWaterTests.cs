@@ -164,9 +164,9 @@ namespace Polis.Sim.City.Tests
         }
 
         [Test]
-        public void Recompute_ADamAcrossTheRiver_HoldsBackWhatFillsItsReservoir_ThenTheRiverRunsOnOverTheCrest()
+        public void Recompute_ADamAcrossTheRiver_FillsItsReservoirAtOnce_AndTheRiverRunsOnOverTheCrest()
         {
-            // A small river, which still fills its reservoir within the first season.
+            // A small river, whose reservoir still fills within a small share of a season.
             var map = MapWithRiver(1f);
             var water = new CityWater(map);
             var dam = DamAcrossTheRiver(map);
@@ -175,23 +175,20 @@ namespace Polis.Sim.City.Tests
             water.Edits.Add(dam);
             water.Recompute();
 
-            Assert.AreEqual(before, AllTheWater(water), before * 1e-9, "the recompute made or lost water");
             var upstream = map.RiverCourse[0];
             var reservoir = water.Surface.Bodies.At(upstream.x, upstream.y);
             Assert.IsNotNull(reservoir, "no reservoir reaches back to where the river enters");
             Assert.AreEqual(dam.Height, reservoir.SpillLevel);
+            Assert.AreEqual(dam.Height * CityScale.MetersPerHeightStep, water.Surface.LevelOf(reservoir), 1e-4f, "the reservoir did not fill");
+            Assert.AreEqual(1f, water.Surface.OutflowLastTick, 0.2f, "the river does not run on over the dam as soon as it is built");
+            // The only water made is what fills the reservoir, which the river brings within a small share of a season.
+            double made = AllTheWater(water) - before;
+            Assert.AreEqual(reservoir.Capacity, made, reservoir.Capacity * 1e-6);
+            Assert.LessOrEqual(made, SurfaceWater.QuickFillShare * SurfaceWater.TickSeconds * 1.0 /* m3/s */);
 
             water.Tick();
-            Assert.AreEqual(dam.Height * CityScale.MetersPerHeightStep, water.Surface.LevelOf(reservoir), 1e-4f, "the reservoir did not fill");
-            Assert.Greater(water.Surface.SpillOf(reservoir), 0f);
-            float filling = water.Surface.OutflowLastTick;
-            double held = (AllTheWater(water) - before) / SurfaceWater.TickSeconds;
-            Assert.Greater(held, 0.0);
-            water.Tick();
-            float full = water.Surface.OutflowLastTick;
-            Assert.AreEqual(1f, full, 0.2f, "once full, the river runs on over the dam");
-            // The lake covers the same ground in both seasons, so the only difference is what filled it.
-            Assert.AreEqual(full - held, filling, 1e-4, "the first season's outflow less what the reservoir held back");
+            Assert.AreEqual(1f, water.Surface.OutflowLastTick, 0.2f, "once full, the river runs on over the dam");
+            Assert.AreEqual(made, AllTheWater(water) - before, made * 1e-3, "the reservoir held back more water in the season");
         }
 
         [Test]

@@ -51,11 +51,16 @@ namespace Polis.Sim.City
         {
             if (riverCourse.Count > 0 && !ground.VertexSize.OnEdge(riverCourse[0].x, riverCourse[0].y))
                 throw new ArgumentException("The major river's course must enter on the map's edge.", nameof(riverCourse));
-            var (course, cutHeight) = DrainingCourse(terrain, ground, riverCourse);
-            bool cut = course.Count < riverCourse.Count;
+            var (outlets, cutHeight) = DrainingCourse(terrain, ground, riverCourse);
+            bool cut = outlets.Count < riverCourse.Count;
             var closedEdge = cut ? EntryValley(terrain, ground, riverCourse[0], cutHeight) : null;
 
-            var filled = PitFilling.Filled(ground, course, closedEdge);
+            // The course has two roles, which a dam separates. As outlets (where pit filling lets water leave) only the
+            // course below the last cut counts: water behind the dam must fill up, not drain out through its own valley.
+            // As steering (where flow follows the river and level ground beside it drains into it) the whole course counts:
+            // the reservoir is the river's valley, so the river runs down into it and the flats beside it drain to it, instead
+            // of crossing them on routes of their own.
+            var filled = PitFilling.Filled(ground, outlets, closedEdge);
             var flow = FlowDirectionGenerator.Generate(filled, riverCourse, closedEdge);
             return new Result(filled, flow, FlowAccumulation.Accumulated(flow, localDischarge));
         }

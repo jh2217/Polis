@@ -568,6 +568,37 @@ namespace Polis.Sim.Tests.Water
         }
 
         [Test]
+        public void SettleQuickBodies_FillsABodyTheWaterReachingItFillsWithinAShareOfATick_AndPassesOnWhatOverflows()
+        {
+            var ground = Hollows(8, (4, 4));
+            var body = FlowingEast(ground, new FloatMap(ground.Size)).Bodies.All[0];
+            float rate = (float)(2 * body.Capacity / (SurfaceWater.QuickFillShare * SurfaceWater.TickSeconds));
+            var water = FlowingEast(ground, Source(ground.Size, 2, 4, rate));
+            body = water.Bodies.All[0];
+
+            water.SettleQuickBodies();
+
+            Assert.AreEqual(body.Capacity, water.VolumeOf(body), 1e-6);
+            Assert.AreEqual(rate, water.Discharge[5, 4], rate * 1e-3f, "the body does not pass on what overflows");
+            Assert.AreEqual(rate, water.OutflowLastTick, rate * 1e-3f);
+        }
+
+        [Test]
+        public void SettleQuickBodies_LeavesABodyTheWaterFillsMoreSlowlyAsItWas()
+        {
+            var ground = Hollows(8, (4, 4));
+            var body = FlowingEast(ground, new FloatMap(ground.Size)).Bodies.All[0];
+            float rate = (float)(body.Capacity / (2 * SurfaceWater.QuickFillShare * SurfaceWater.TickSeconds));
+            var water = FlowingEast(ground, Source(ground.Size, 2, 4, rate));
+            body = water.Bodies.All[0];
+
+            water.SettleQuickBodies();
+
+            Assert.AreEqual(0.0, water.VolumeOf(body));
+            Assert.AreEqual(0f, water.OutflowLastTick, 1e-9f, "a body still filling passes nothing on");
+        }
+
+        [Test]
         public void PourInAndRelease_RejectAVolumeBelowZeroOrNotFinite()
         {
             var ground = Hollows(8, (4, 4));

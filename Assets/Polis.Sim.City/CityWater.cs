@@ -114,8 +114,10 @@ namespace Polis.Sim.City
         /// effective ground (CityHydrology), and moves the water standing in the old bodies over. Water standing at a
         /// vertex goes into the new body that holds that vertex, however much that body can hold, so a body that holds
         /// less than before (a dam lowered) spills the rest within the next tick; water at a vertex no body holds any
-        /// more flows on from there over the next tick. No water is lost or made. The rivers show at once; nothing else moves
-        /// until the next Tick.
+        /// more flows on from there over the next tick. Apart from that, no water is lost, and the only water made is what
+        /// fills a body the water reaching it fills within a small share of a season (SurfaceWater.QuickFillShare), as a
+        /// reservoir across a river: it is full at once and the river runs on over it, instead of running dry for the
+        /// season. The rivers show at once; nothing else moves until the next Tick.
         /// </summary>
         internal void Recompute()
         {
@@ -163,7 +165,7 @@ namespace Polis.Sim.City
                 if (released > 0) water.Release(x, y, released);
             }
 
-            water.UpdateDischarge();
+            water.SettleQuickBodies();
             _water = water;
             Recomputed?.Invoke();
         }

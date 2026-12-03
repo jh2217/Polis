@@ -68,6 +68,20 @@ itself, so internals such as `SurfaceWater` are reachable. For a new question, c
 location unless it is worth keeping) and rewrite `Program.cs`; check its output for what fixtures rarely build (flats,
 single-vertex hollows, the map's edge, values that blow up), as CLAUDE.md asks.
 
+## Probes/DamSweep: what a dam does to the water
+
+```
+dotnet run -c Release --project Probes/DamSweep -- 30 empty list
+```
+
+Builds about 400 dams across the scene's river (both directions, two lengths, two heights), runs the water for the given
+seasons after each (default 30, from `empty` or `settled`) and flags a dam that makes the water do what no edit to the
+ground should: a stream wetting ground away from the river and the dam, a route the drainage says carries the river over
+dry land that the live water does not carry, water lost on its way off the map, or a negative or non-finite discharge.
+It exits with code 1 if any dam is flagged; `list` prints every one instead of the first five. Run it after any change
+to the drainage or to the edits; it flags 378 of the 419 dams if the river's course above a dam stops steering the
+water. For a new kind of edit (a canal, a gate), copy it and rewrite what it builds.
+
 ## Notes
 
 - Unity's `Debug.Log` output does not reach `%LOCALAPPDATA%\Unity\Editor\Editor.log` on this machine, so play-mode logs
