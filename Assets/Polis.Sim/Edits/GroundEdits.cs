@@ -35,13 +35,7 @@ namespace Polis.Sim.Edits
         public HeightMap Applied(HeightMap terrain)
         {
             var ground = terrain.Copy();
-            foreach (var edit in _edits)
-            foreach (var (x, y) in edit.Vertices)
-            {
-                if (!ground.InBounds(x, y))
-                    throw new ArgumentOutOfRangeException(nameof(terrain), $"An edit covers ({x}, {y}), outside a map of {terrain.Size.X} by {terrain.Size.Y} tiles.");
-                ground[x, y] = edit.Applied(ground[x, y]);
-            }
+            foreach (var edit in _edits) edit.ApplyTo(ground);
             return ground;
         }
     }

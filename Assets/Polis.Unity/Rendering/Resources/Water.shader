@@ -24,6 +24,10 @@
 // crests, so unlike a sum of sine waves it never lines up into stripes or a grid, and it needs no textures. They fade
 // out as the camera zooms out, where they would shrink to a few pixels and shimmer, leaving smooth water. World units
 // are tiles (TerrainSpace).
+//
+// The same surface can be drawn with diagonal stripes, for the dam tool's flood preview (DamPlacer): water that is
+// planned rather than there. The stripes are laid out in screen pixels, so they run diagonally however the camera is
+// turned and stay as wide at every zoom; the foam, which outlines the area, stays solid. Off for water itself.
 // Lives in a Resources folder so Shader.Find("Polis/Water") still works in builds.
 Shader "Polis/Water"
 {
@@ -50,6 +54,8 @@ Shader "Polis/Water"
         _RippleShading ("Ripple light and shade", Range(0, 1)) = 0.15
         _RippleFadeOutPx ("Ripples gone at or below (pixels per tile)", Float) = 6
         _RippleFadeInPx ("Ripples full at or above (pixels per tile)", Float) = 24
+        _StripePixels ("Stripe repeat across (pixels, 0 for none)", Float) = 0
+        _StripeGapOpacity ("Opacity between stripes (share of the stripes')", Range(0, 1)) = 0.3
     }
 
     SubShader
@@ -97,6 +103,8 @@ Shader "Polis/Water"
                 half _RippleShading;
                 float _RippleFadeOutPx;
                 float _RippleFadeInPx;
+                float _StripePixels;
+                half _StripeGapOpacity;
             CBUFFER_END
 
             // A pseudo-random unit-ish gradient for a lattice point.
@@ -246,6 +254,16 @@ Shader "Polis/Water"
                 // Where the smooth shore lies beyond the exact one, the bank cuts the water off; fade it over a short
                 // stretch there too, so that cut is never a hard line.
                 opacity *= smoothstep(0.0, max(shoreReach * 0.4, minExactEdge), exactShoreDistance);
+
+                if (_StripePixels > 0.0)
+                {
+                    // Pixels from the middle of the nearest stripe, measured across the stripes; a stripe and a gap
+                    // are half the repeat each, with a pixel of blend between them.
+                    float across = (input.positionCS.x + input.positionCS.y) * 0.7071068;
+                    float fromMiddle = abs(frac(across / _StripePixels) - 0.5) * _StripePixels;
+                    half stripe = saturate(_StripePixels * 0.25 - fromMiddle + 0.5);
+                    opacity *= lerp(_StripeGapOpacity, 1.0, max(stripe, foam));
+                }
 
                 return half4(color, opacity);
             }

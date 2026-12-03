@@ -9,7 +9,8 @@ namespace Polis.Unity
     /// <summary>
     /// The dam tool. The build key switches dam mode on and off. In dam mode, a click on the terrain sets where the dam
     /// starts and a second click where it ends and builds it; a preview block shows it first, in a warning color where
-    /// it cannot be built (CityWater.CheckDam). The crest starts at the lower of the two ends' ground, so the dam meets
+    /// it cannot be built (CityWater.CheckDam). While a dam that can be built is being aimed, the ground it would flood
+    /// once its reservoir is full (CityWater.PreviewDam) is shown too. The crest starts at the lower of the two ends' ground, so the dam meets
     /// both banks, and the crest keys raise and lower it. Outside dam mode, right-clicking a dam takes it down. Needs a
     /// TerrainView, for the terrain to click on, and a DamView, to show the dams. While it is in dam mode it holds the
     /// GameClock on the same GameObject, if there is one, so the game stands still while the player builds and goes on as
@@ -31,6 +32,9 @@ namespace Polis.Unity
         [Tooltip("Preview color of a dam that cannot be built.")]
         [SerializeField] private Color refusedColor = new Color(0.95f, 0.25f, 0.2f, 0.55f);
 
+        [Tooltip("Color and opacity of the stripes over the ground the dam being placed would flood.")]
+        [SerializeField] private Color floodColor = new Color(1f, 0.72f, 0.05f, 0.75f);
+
         private MapHost _host;
         private GameClock _clock;
         private bool _building;
@@ -40,6 +44,10 @@ namespace Polis.Unity
         private Transform _preview;
         private Material _previewMaterial;
         private string _status = "";
+        private MeshFilter _flood;
+        // What _flood shows, so it is worked out again only when the dam being aimed changes; null while it is hidden.
+        private (CityWater water, (int x, int y) start, (int x, int y) end, int crest)? _floodShown;
+        private bool _floodsNothing;
 
         private void Awake()
         {
@@ -80,6 +88,7 @@ namespace Polis.Unity
             if (hover == null)
             {
                 SetPreviewActive(false);
+                HideFlood();
                 return;
             }
             if (_start != null) hover = Straightened(_start.Value, hover.Value);
@@ -130,15 +139,72 @@ namespace Polis.Unity
                 // Choosing where to start: a marker one step above the ground there.
                 Place(new DamBlock(hover, hover, water.Ground[hover.x, hover.y] + 1), allowedColor);
                 _status = "Dam mode: click where the dam starts (right-click or Esc to leave)";
+                HideFlood();
                 return;
             }
 
             int crest = CrestFor(_start.Value, hover);
             var problem = water.CheckDam(_start.Value, hover, crest);
             Place(new DamBlock(_start.Value, hover, crest), problem == DamProblem.None ? allowedColor : refusedColor);
-            _status = problem == DamProblem.None
-                ? $"Dam mode: click to build, crest {crest} steps (PageUp/PageDown to change, right-click or Esc to cancel)"
-                : $"Dam mode: cannot build here: {problem}";
+            if (problem != DamProblem.None)
+            {
+                _status = $"Dam mode: cannot build here: {problem}";
+                HideFlood();
+                return;
+            }
+            ShowFlood(_start.Value, hover, crest);
+            string nothing = _floodsNothing ? ", would flood nothing" : "";
+            _status = $"Dam mode: click to build, crest {crest} steps{nothing} (PageUp/PageDown to change, right-click or Esc to cancel)";
+        }
+
+        private void ShowFlood((int x, int y) start, (int x, int y) end, int crest)
+        {
+            var shown = (_host.Water, start, end, crest);
+            if (_floodShown == shown) return;
+            _floodShown = shown;
+
+            var flood = _host.Water.PreviewDam(start, end, crest);
+            _floodsNothing = !flood.FloodsAnything;
+            EnsureFlood();
+            // Free the previous mesh so aiming doesn't leak.
+            if (_flood.sharedMesh != null) Destroy(_flood.sharedMesh);
+            _flood.sharedMesh = WaterMeshBuilder.Build(flood.Ground, flood.SurfaceHeight, flood.Depth);
+            _flood.gameObject.SetActive(true);
+        }
+
+        private void HideFlood()
+        {
+            _floodShown = null;
+            if (_flood != null) _flood.gameObject.SetActive(false);
+        }
+
+        // The flood is drawn as water is, for its shorelines and its behaviour across zooms, but in its own color, still,
+        // striped and with an even outline, so it reads as planned rather than as water that is there.
+        private void EnsureFlood()
+        {
+            if (_flood != null) return;
+            var go = new GameObject("Dam flood preview");
+            go.transform.SetParent(transform, false);
+            _flood = go.AddComponent<MeshFilter>();
+
+            var material = new Material(Shader.Find("Polis/Water"));
+            material.SetColor("_ShallowColor", floodColor);
+            material.SetColor("_DeepColor", floodColor);
+            material.SetFloat("_ShallowOpacity", floodColor.a);
+            material.SetFloat("_DeepOpacity", floodColor.a);
+            material.SetFloat("_SkyReflection", 0f);
+            material.SetFloat("_RippleStrength", 0f);
+            material.SetFloat("_RippleShading", 0f);
+            var outline = Color.Lerp(floodColor, Color.white, 0.5f);
+            outline.a = 0.9f;
+            material.SetColor("_FoamColor", outline);
+            material.SetFloat("_FoamWidth", 0.25f);
+            material.SetFloat("_FoamBreakup", 0f);
+            // A stripe and its gap every 16 pixels: a look, not a measurement.
+            material.SetFloat("_StripePixels", 16f);
+            // After the water, which it may lie just above where a dam raises a lake.
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 1;
+            go.AddComponent<MeshRenderer>().sharedMaterial = material;
         }
 
         private void Place(DamBlock block, Color color)
@@ -173,6 +239,7 @@ namespace Polis.Unity
         {
             _start = null;
             _crestOffset = 0;
+            HideFlood();
         }
 
         private void BeginBuilding()

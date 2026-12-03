@@ -485,6 +485,7 @@ MonoBehaviour:
   viewCamera: {fileID: 0}
   allowedColor: {r: 0.3, g: 0.9, b: 0.4, a: 0.55}
   refusedColor: {r: 0.95, g: 0.25, b: 0.2, a: 0.55}
+  floodColor: {r: 1, g: 0.72, b: 0.05, a: 0.75}
 --- !u!1 &410087039
 GameObject:
   m_ObjectHideFlags: 0

@@ -95,14 +95,39 @@ namespace Polis.Sim.City
         public DamProblem CheckDam((int x, int y) start, (int x, int y) end, int crest) => Dam.Check(Ground, start, end, crest);
 
         /// <summary>
+        /// What a dam from start to end with the given crest would flood, without building it: where its building would
+        /// raise Filled above the ground. Changes nothing. The same pit filling as building it, so the two agree.
+        /// </summary>
+        /// <exception cref="ArgumentException">The dam cannot be built there (CheckDam); the message says why.</exception>
+        public DamFlood PreviewDam((int x, int y) start, (int x, int y) end, int crest)
+        {
+            RequireBuildable(start, end, crest);
+            var ground = Ground.Copy();
+            new Dam(start, end, crest).Edit.ApplyTo(ground);
+            var filled = CityHydrology.Filling(Map.Heights, ground, Map.RiverCourse).filled;
+
+            var surface = new FloatMap(Map.Size);
+            var depth = new FloatMap(Map.Size);
+            bool floods = false;
+            for (int i = 0; i < surface.Data.Length; i++)
+            {
+                // Only where the level rises: lakes the dam leaves as they were are not its doing.
+                bool flooded = filled.Data[i] > Filled.Data[i] && filled.Data[i] > ground.Data[i];
+                floods |= flooded;
+                surface.Data[i] = flooded ? filled.Data[i] : ground.Data[i];
+                depth.Data[i] = flooded ? (filled.Data[i] - ground.Data[i]) * CityScale.MetersPerHeightStep : 0f;
+            }
+            return new DamFlood(ground, surface, depth, floods);
+        }
+
+        /// <summary>
         /// Builds a dam: raises the line of vertices from start to end to `crest` height steps where it is lower
         /// (Recompute); the water follows at the next Tick.
         /// </summary>
         /// <exception cref="ArgumentException">The dam cannot be built there (CheckDam); the message says why.</exception>
         public Dam AddDam((int x, int y) start, (int x, int y) end, int crest)
         {
-            var problem = CheckDam(start, end, crest);
-            if (problem != DamProblem.None) throw new ArgumentException($"A dam cannot be built there: {problem}.");
+            RequireBuildable(start, end, crest);
             var dam = new Dam(start, end, crest);
             Edits.Add(dam.Edit);
             _dams.Add(dam);
@@ -159,6 +184,12 @@ namespace Polis.Sim.City
             for (int i = 0; i < surface.Data.Length; i++)
                 surface.Data[i] = _waterGround.Data[i] + depth.Data[i] / CityScale.MetersPerHeightStep;
             return surface;
+        }
+
+        private void RequireBuildable((int x, int y) start, (int x, int y) end, int crest)
+        {
+            var problem = CheckDam(start, end, crest);
+            if (problem != DamProblem.None) throw new ArgumentException($"A dam cannot be built there: {problem}.");
         }
 
         // Moves the water onto the new ground, the one Recompute last worked out (_pending): new bodies on it, and the water

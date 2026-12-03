@@ -270,6 +270,10 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 28. The edit layer and effective ground (3.5).
 29. Dam/weir: an edit raising a row of vertices to its crest, which makes the ground behind it a reservoir water body that spills over the crest.
     - A dam runs along one row or column (`DamProblem.NotStraight`), because water is drawn in tiles and a diagonal block would not match it. `GridPaths.Line` and `DamBlock` stay general for dams of several straight segments.
+    - While a dam is aimed, the tool shows what it would flood (`CityWater.PreviewDam`), since build mode holds the clock and water moves only at a tick.
+      - It is the ground whose pit-filled level the dam would raise: what the reservoir can hold, not what has run into it by a given season.
+      - It uses the same pit filling as building the dam, and skips flow routing and accumulation.
+      - It disappears once the dam is built; the Depressions view still shows the reservoir.
     - `DamPlacer` owns its own key bindings, build mode and cancel handling (Esc, right-click), as `CameraControl` does. Right-click removes a dam only because no other tool uses it.
     - *Revisit* when the second tool arrives (step 30 or 31): add a tool-mode layer (one active tool, one shared cancel step, tools receiving only the pointer vertex, click and cancel), then move the bindings into an Input System `InputActionAsset`.
 30. Canal tool: routes the network along its path, with an intake share, a monotonic-downhill check and placement feedback.

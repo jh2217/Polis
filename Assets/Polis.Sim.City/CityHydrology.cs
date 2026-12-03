@@ -49,6 +49,22 @@ namespace Polis.Sim.City
         /// <exception cref="ArgumentException">The course's entry is not on the map's edge.</exception>
         public static Result Of(HeightMap terrain, HeightMap ground, IReadOnlyList<(int x, int y)> riverCourse, FloatMap localDischarge)
         {
+            var (filled, closedEdge) = Filling(terrain, ground, riverCourse);
+            // As steering (where flow follows the river and level ground beside it drains into it) the whole course counts,
+            // cut or not: the reservoir is the river's valley, so the river runs down into it and the flats beside it drain
+            // to it, instead of crossing them on routes of their own.
+            var flow = FlowDirectionGenerator.Generate(filled, riverCourse, closedEdge);
+            return new Result(filled, flow, FlowAccumulation.Accumulated(flow, localDischarge));
+        }
+
+        /// <summary>
+        /// The pit filling alone, the first step of Of: the ground with every depression filled, in height steps, and the
+        /// edge vertices water cannot leave by (null when the river's course is uncut). Takes Of's parameters and throws
+        /// as it does.
+        /// </summary>
+        public static (HeightMap filled, IReadOnlyList<(int x, int y)> closedEdge) Filling(HeightMap terrain, HeightMap ground,
+            IReadOnlyList<(int x, int y)> riverCourse)
+        {
             if (riverCourse.Count > 0 && !ground.VertexSize.OnEdge(riverCourse[0].x, riverCourse[0].y))
                 throw new ArgumentException("The major river's course must enter on the map's edge.", nameof(riverCourse));
             var (outlets, cutHeight) = DrainingCourse(terrain, ground, riverCourse);
@@ -57,12 +73,8 @@ namespace Polis.Sim.City
 
             // The course has two roles, which a dam separates. As outlets (where pit filling lets water leave) only the
             // course below the last cut counts: water behind the dam must fill up, not drain out through its own valley.
-            // As steering (where flow follows the river and level ground beside it drains into it) the whole course counts:
-            // the reservoir is the river's valley, so the river runs down into it and the flats beside it drain to it, instead
-            // of crossing them on routes of their own.
-            var filled = PitFilling.Filled(ground, outlets, closedEdge);
-            var flow = FlowDirectionGenerator.Generate(filled, riverCourse, closedEdge);
-            return new Result(filled, flow, FlowAccumulation.Accumulated(flow, localDischarge));
+            // Of steers the flow by the whole course.
+            return (PitFilling.Filled(ground, outlets, closedEdge), closedEdge);
         }
 
         // The part of the river's course that still drains: everything below its last cut, where a course vertex is

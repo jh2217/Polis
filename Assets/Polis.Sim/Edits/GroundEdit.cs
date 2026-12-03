@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Polis.Sim.Grids;
 
 namespace Polis.Sim.Edits
 {
@@ -42,5 +43,17 @@ namespace Polis.Sim.Edits
 
         /// <summary>The height of ground at `height` steps once this edit applies to it, in height steps.</summary>
         public int Applied(int height) => Raises ? Math.Max(height, Height) : Math.Min(height, Height);
+
+        /// <summary>Applies the edit to the ground, changing it in place.</summary>
+        /// <exception cref="ArgumentOutOfRangeException">The edit covers a vertex outside the ground.</exception>
+        public void ApplyTo(HeightMap ground)
+        {
+            foreach (var (x, y) in Vertices)
+            {
+                if (!ground.InBounds(x, y))
+                    throw new ArgumentOutOfRangeException(nameof(ground), $"An edit covers ({x}, {y}), outside a map of {ground.Size.X} by {ground.Size.Y} tiles.");
+                ground[x, y] = Applied(ground[x, y]);
+            }
+        }
     }
 }

@@ -373,6 +373,60 @@ namespace Polis.Sim.City.Tests
         }
 
         [Test]
+        public void PreviewDam_ShowsWhereBuildingItRaisesTheFilledGround_AtThatLevel()
+        {
+            var map = MapWithRiver(20f);
+            var water = new CityWater(map);
+            var edit = DamAcrossTheRiver(map);
+            var start = edit.Vertices[0];
+            var end = edit.Vertices[edit.Vertices.Count - 1];
+            var before = water.Filled.Copy();
+
+            var flood = water.PreviewDam(start, end, edit.Height);
+            water.AddDam(start, end, edit.Height);
+
+            Assert.IsTrue(flood.FloodsAnything);
+            CollectionAssert.AreEqual(water.Ground.Data, flood.Ground.Data);
+            var upstream = map.RiverCourse[0];
+            Assert.Greater(flood.Depth[upstream.x, upstream.y], 0f, "the preview does not reach back to where the river enters");
+            for (int i = 0; i < flood.Depth.Data.Length; i++)
+            {
+                bool raised = water.Filled.Data[i] > before.Data[i] && water.Filled.Data[i] > water.Ground.Data[i];
+                int level = raised ? water.Filled.Data[i] : water.Ground.Data[i];
+                Assert.AreEqual(level, flood.SurfaceHeight.Data[i], $"surface at vertex {i}");
+                Assert.AreEqual((level - water.Ground.Data[i]) * CityScale.MetersPerHeightStep, flood.Depth.Data[i], $"depth at vertex {i}");
+            }
+        }
+
+        [Test]
+        public void PreviewDam_ChangesNothing()
+        {
+            var map = MapWithRiver(20f);
+            var water = new CityWater(map);
+            var edit = DamAcrossTheRiver(map);
+            var depth = water.Depth().Copy();
+            int recomputed = 0;
+            water.Recomputed += () => recomputed++;
+
+            water.PreviewDam(edit.Vertices[0], edit.Vertices[edit.Vertices.Count - 1], edit.Height);
+
+            Assert.AreEqual(0, recomputed);
+            Assert.AreEqual(0, water.Dams.Count);
+            Assert.AreEqual(0, water.Edits.All.Count);
+            CollectionAssert.AreEqual(map.Heights.Data, water.Ground.Data);
+            CollectionAssert.AreEqual(map.FilledHeights.Data, water.Filled.Data);
+            CollectionAssert.AreEqual(depth.Data, water.Depth().Data);
+        }
+
+        [Test]
+        public void PreviewDam_ThatCannotBeBuilt_Throws()
+        {
+            var water = new CityWater(MapWithRiver(20f));
+
+            Assert.Throws<ArgumentException>(() => water.PreviewDam((0, 0), (0, 0), 3));
+        }
+
+        [Test]
         public void Remove_TheDam_BringsBackTheGroundAndTheFilledGroundExactly()
         {
             var map = MapWithRiver(20f);
