@@ -1,4 +1,5 @@
 using Polis.Sim.City;
+using Polis.Unity.Clock;
 using Polis.Unity.Rendering;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -10,7 +11,9 @@ namespace Polis.Unity
     /// starts and a second click where it ends and builds it; a preview block shows it first, in a warning color where
     /// it cannot be built (CityWater.CheckDam). The crest starts at the lower of the two ends' ground, so the dam meets
     /// both banks, and the crest keys raise and lower it. Outside dam mode, right-clicking a dam takes it down. Needs a
-    /// TerrainView, for the terrain to click on, and a DamView, to show the dams.
+    /// TerrainView, for the terrain to click on, and a DamView, to show the dams. While it is in dam mode it holds the
+    /// GameClock on the same GameObject, if there is one, so the game stands still while the player builds and goes on as
+    /// it was (still paused, if the player had paused it) when they leave.
     /// </summary>
     [RequireComponent(typeof(MapHost))]
     public sealed class DamPlacer : MonoBehaviour
@@ -29,6 +32,7 @@ namespace Polis.Unity
         [SerializeField] private Color refusedColor = new Color(0.95f, 0.25f, 0.2f, 0.55f);
 
         private MapHost _host;
+        private GameClock _clock;
         private bool _building;
         private (int x, int y)? _start;
         // Height steps added to the default crest (the lower of the two ends' ground).
@@ -37,7 +41,11 @@ namespace Polis.Unity
         private Material _previewMaterial;
         private string _status = "";
 
-        private void Awake() => _host = GetComponent<MapHost>();
+        private void Awake()
+        {
+            _host = GetComponent<MapHost>();
+            _clock = GetComponent<GameClock>();
+        }
 
         private void OnDisable() => EndBuilding();
 
@@ -50,7 +58,7 @@ namespace Polis.Unity
             if (keyboard[buildKey].wasPressedThisFrame)
             {
                 if (_building) EndBuilding();
-                else _building = true;
+                else BeginBuilding();
             }
             if (!_building)
             {
@@ -167,8 +175,15 @@ namespace Polis.Unity
             _crestOffset = 0;
         }
 
+        private void BeginBuilding()
+        {
+            _building = true;
+            if (_clock != null) _clock.Hold();
+        }
+
         private void EndBuilding()
         {
+            if (_building && _clock != null) _clock.Release();
             _building = false;
             CancelStart();
             SetPreviewActive(false);
