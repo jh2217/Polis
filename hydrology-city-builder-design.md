@@ -117,7 +117,7 @@ Rivers and streams are discharge flowing along the static drainage network (3.2)
 - **What this model does not do:**
   - Water has no travel time or momentum: there is no flood wave running down the valley, no dam-break surge, and no water spreading over land outside channels and water bodies.
   - Nothing faster than a season shows: a reservoir that fills in hours shows full at the next season, and a flood is a season's peak (step 57), not a wave. Checked against an hourly tick on the scene's map, from empty over 30 years in the default and a semi-arid climate: every lake's level at every season's end came within 5 cm (17 cm with yearly ticks).
-- **Optional upgrade:** a dynamic shallow-water simulation (a flow rate per link with inertia and bed friction, as in the local inertial scheme of Bates et al. 2010), run only around a flood or dam break while it lasts.
+- **Optional upgrade:** a dynamic shallow-water simulation (a discharge per link with inertia and bed friction, as in the local inertial scheme of Bates et al. 2010), run only around a flood or dam break while it lasts.
 
 ### 3.4 Groundwater (slow tick)
 
@@ -131,18 +131,26 @@ Rivers and streams are discharge flowing along the static drainage network (3.2)
 
 All of these are edits to what the simulation already reads, not new systems.
 
-**The edit layer.** The generated terrain is never changed. The player's changes to the ground (dams, canal beds) are kept in a separate layer of height changes, each edit remembering what it is and where; the water reads the **effective ground**, the generated terrain plus the edit layer. To the hydrology a dam is ground, but the game still knows it as a dam: it can be undone, saved and replayed (build step 32), and destroyed by removing or lowering its edit, without the terrain itself ever having to wear away. Gates do not change the ground: each is an outlet of a water body (below), so opening, closing or adjusting one needs no recompute.
+**The edit layer.** The generated terrain is never changed. The player's changes to the ground are kept apart from it, each remembering what it is and where. The water's drainage reads the **effective ground**, the generated terrain plus the dams; canal beds are cut into the ground that is drawn, but not into the ground the water drains over. To the hydrology a dam is ground, but the game still knows it as a dam: it can be undone, saved and replayed (build step 32), and destroyed by removing or lowering its edit, without the terrain itself ever having to wear away. Gates do not change the ground: each is an outlet of a water body (below), so opening, closing or adjusting one needs no recompute.
 
 - **Dam/weir:** raises a row of vertices to its crest, in whole height steps.
   - Pit filling and routing need nothing new: the ground behind it becomes a water body (a reservoir) that fills to the crest and spills over its lowest point, and the water meets it like any bank. A weir is a low dam that is meant to spill.
   - A dam rising far above the ground beside it has cliff sides, drawn as the terrain's cliff walls, which suits an earth dam.
   - A dam across the major river cuts its course: only the course below the cut still drains, so the ground above becomes a reservoir. The whole course keeps steering the water, so the reservoir stays the river's own valley: the river runs down its course into it, and level ground beside it drains into the course (otherwise its runoff crossed the flats in a line of its own, showing as a detached strip of stream beside the lake). While the course is cut, the valley where the river enters stops draining off the map up to the height of the most upstream cut, since beyond the edge stands more of the same reservoir.
   - An edit changes the ground at once and the water at the next tick. Between them the water is exactly as the last tick left it: the dam stands in the river, and the river, its lakes and every depth and discharge are unchanged, so a player who places a dam and takes it down again in the same step, as in build mode, which holds the clock, has changed nothing. At the next tick the water moves onto the new ground (standing water goes into the new body that holds its vertex, or runs off where none does) and the reservoir fills like any lake, within that tick if the river brings enough, over the seasons that follow if not, with the river below it carrying only what spills. This needs no rule about how fast a reservoir fills.
-- **Canal:** a player-chosen path with its bed lowered in the edit layer, along which the network routes water. At its intake, a share of the river's discharge, up to the canal's capacity, turns into it. A gravity-fed canal must be elevation-monotonic from source to field, which is a real engineering puzzle.
-- **Gate/sluice:** a passage through or around a dam, from its *inlet*, a vertex in a water body, to its *outlet*, a vertex outside that body, with a sill height (whole height steps) and a rate (m³/s).
+- **Canal:** a walled channel along a path the player chooses, each point a tile side from the last. Water enters only at its *intake*, the first point, and leaves only at its end; natural water, streams and rain take no notice of it.
+  - *Why walled, not lowered ground:* a plain cut would drain a lake whose rim it opened and capture the streams beside it, so no limit at the intake would mean anything. Draining land with real lowered ground is a separate tool for later.
+  - **Intake:** in a river, stream or lake. It takes up to the canal's maximum discharge (m³/s, a mean over the season): of a stream, what is passing; of a lake, only the water above the intake's ground, as a gate does. A maximum at or above a stream's discharge takes all of it, which is intended: upstream use starves downstream.
+  - **Bed:** starts at the intake's ground, holds its level and never climbs. The player can drop it by whole steps at chosen points.
+  - **Cuts and raised sections:** ground above the bed is cut, at most 3 height steps (6 m). A bed above the ground is a raised section, a structure rather than raised ground, at most 3 steps high; where the ground falls further, the bed steps down on its own.
+  - **End:** anywhere, even while cut. The water carries on over the natural ground from the last point, or joins the lake there.
+  - **Crossings:** a canal crossing a stream does not mix with it.
+  - **Refused:** a path that cuts too deep, meets a dam or another canal, runs along the major river or a stream, passes through a lake (ending in one is fine), or whose water would come back to its own intake. A dam cannot be built across a canal.
+  - **Time:** as for a dam, the ground changes at once and the water at the next tick. A reservoir that later reaches a canal takes its water from there.
+- **Gate/sluice:** a passage through or around a dam, from its *inlet*, a vertex in a water body, to its *outlet*, a vertex outside that body, with a sill height (whole height steps) and a maximum discharge (m³/s).
   - The pair of vertices gives the gate its direction, and lets it pass through a dam several vertices thick; a gate in a dam one vertex thick has its inlet and outlet on the dam vertex's two sides.
-  - Over each water tick the gate passes up to its rate for the season, but never more than the water standing above both its sill and the water at its outlet (the level of the body holding the outlet, or else the outlet's ground), so it never pushes water uphill; that water enters the network at the outlet within the same tick. Water passes one way only, from inlet to outlet. Closing a gate sets its rate to 0.
-  - The rate is a mean over the season, the player's allocation for it. It is a fixed maximum, not one that grows with the water's depth over the sill: the player can predict and set it, and a depth-dependent rate can come later without changing the gate.
+  - Over each water tick the gate passes up to its maximum discharge over the season, but never more than the water standing above both its sill and the water at its outlet (the level of the body holding the outlet, or else the outlet's ground), so it never pushes water uphill; that water enters the network at the outlet within the same tick. Water passes one way only, from inlet to outlet. Closing a gate sets its rate to 0.
+  - The maximum discharge is a mean over the season, the player's allocation for it. It is fixed, not one that grows with the water's depth over the sill: the player can predict and set it, and a depth-dependent one can come later without changing the gate.
   - Together with the dam's own ground this gives three structures: an *uncontrolled spillway* is a notch in the dam lower than its crest, which the body spills over at its spill point with no limit; a *controlled spillway* is a gate with its sill below the crest; a *bottom outlet*, for steady releases downstream, is a gate with its sill at the bed. When the inflow is more than the gates pass, the level still rises to the crest and overtops the dam, so an undersized spillway shows (and, post-MVP, can bring a dam down).
   - A gate whose inlet lies in no water body passes nothing, and one whose water would drain back into its own body does nothing useful: the gate tool refuses both. A canal is throttled by its intake share, not a gate.
 - **Destruction (post-MVP):** a dam fails by having its edit removed, at once, or lowered over several ticks as a widening breach. The reservoir's water above its new spill level then leaves within the season, and the flood it causes below is a flood event (build step 57) with a peak worked out from the released volume and how fast the breach widens, not simulated as a pulse. A flood front travelling down the valley needs the dynamic shallow-water upgrade (3.3).
@@ -276,8 +284,21 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
       - It disappears once the dam is built; the Depressions view still shows the reservoir.
     - `DamPlacer` owns its own key bindings, build mode and cancel handling (Esc, right-click), as `CameraControl` does. Right-click removes a dam only because no other tool uses it.
     - *Revisit* when the second tool arrives (step 30 or 31): add a tool-mode layer (one active tool, one shared cancel step, tools receiving only the pointer vertex, click and cancel), then move the bindings into an Input System `InputActionAsset`.
-30. Canal tool: routes the network along its path, with an intake share, a monotonic-downhill check and placement feedback.
-31. Gate/sluice: a passage from an inlet in a water body to an outlet outside it, with a sill height and a rate, for controlled spillways and bottom outlets (3.5); closing or adjusting it needs no recompute.
+30. Canal tool: walled canals (3.5), in slices.
+    - Slice 1: canals in the simulation, headless (done).
+    - Slice 2: `Tools/Probes/CanalSweep` (done with slice 1).
+    - Slice 3: a tool-mode layer and `InputActionAsset`, the dam tool behaving as before.
+    - Slice 4: the tool and its view: a key to drop the bed while drawing; a preview of bed height, cuts, raised sections, forced drops, refusals and the discharge left below the intake (warning when none); drawing canals, raised sections and crossings; logging path and drops. The Depressions view must ignore canal cuts.
+      - *To settle:* `Discharge()` and `StreamWidth()` include a canal's discharge under raised sections too, while `Depth()` is zero there (the ground is dry). Either leave raised points out of both, or keep them and say that discharge includes water carried overhead.
+    - *Later canal work:*
+      - Costs for length, cut depth, raised height and crossings, with the economy.
+      - Seepage raising the water table (Phase 5).
+      - Water wheels at drops (step 52).
+      - A minimum flow to leave below an intake; weirs needed to take a whole stream, with leakage past open intakes.
+      - Editing a built canal's drops; choosing the intake height; share-based dividers; capacity from width; evaporation.
+      - Aqueducts as their own structure (taller than 3 steps, or over the major river); tunnels; breaches and washed-out crossings.
+      - A ditch tool (real lowered ground) for draining.
+31. Gate/sluice: a passage from an inlet in a water body to an outlet outside it, with a sill height and a maximum discharge, for controlled spillways and bottom outlets (3.5); closing or adjusting it needs no recompute.
 32. Command layer: every player action is a command object (enables undo, save/load, replay).
 
 *Done when:* you can dam a river, watch a lake fill, divert it down a canal, and close the gate.
@@ -309,6 +330,7 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 50. Fertility model reading rainfall, surface water, and water table.
 51. Farms.
 52. One production chain.
+    - A vertical drop in a canal, chosen or forced, can power a water wheel, from the drop's height and the water passing it.
 53. Population: housing, water and food needs, growth and decline.
 
 *Done when:* a settlement can survive or fail depending on its water decisions.
@@ -333,12 +355,13 @@ Farm fields and roads can be ground-texture overlays rather than meshes. If you 
 - **The risky parts are early on purpose.** The surface water network, its water bodies and their coupling to groundwater decide whether the concept works; the economy is conventional.
 - **First cuts if scope grows:** hydraulic erosion (noise plus thermal erosion is enough), the world map (the city map works with a hand-picked regional climate), terrain X-ray, gates, and the whole pollution phase.
 - **World map:** terrain and static hydrology at world scale with the shared algorithms, the wind-sweep climate, then site selection feeding the city map's regional climate and river inflow.
-- **Future doors left open:** underground construction (qanats as underground irrigation tunnels are a natural first use), pumps and waterwheels as the historically honest way to move water uphill, a real sewage pipe network, destructible dams (3.5), and a dynamic shallow-water simulation for flood waves and dam breaks (3.3).
+- **Future doors left open:** underground construction (qanats as underground irrigation tunnels are a natural first use), pumps and water-lifting wheels as the historically honest way to move water uphill (unlike the water wheels of step 52, which a canal's drop turns), a real sewage pipe network, destructible dams (3.5), and a dynamic shallow-water simulation for flood waves and dam breaks (3.3).
 
 ### Known limitations
 
 Shortcuts the code takes on purpose, each with where it stops being right and when it needs fixing. Remove an entry when it is fixed.
 
+- **Canals are idealised.** They lose nothing to evaporation or seepage, their crossings carry any flow, and a built canal's drops cannot be changed: remove it and build it again. *Fix* as the later canal work (step 30) is taken up.
 - **Entry valley closed by a guess.** While a dam cuts the major river's course (3.5), the edge vertices around the river's entry stop draining off the map.
   - They are found by walking along the edge from the entry until the ground rises above the dam's crest, or more than one step above the entry (assuming the generated channel lies one step below its floodplain), whichever is higher, or until the ground falls below the river's channel at the entry. A lower valley beside the river's is a way out of its own, so the walk leaves it open.
   - On a low, flat edge the walk can take in other streams' outlets too, which then also stop draining. Defensible, since the reservoir would cover them, but it is a guess about ground beyond the map.
@@ -351,7 +374,7 @@ Shortcuts the code takes on purpose, each with where it stops being right and wh
   - Where gates send water round in a circle (a gate whose water drains back into its own body, or two lakes gated into each other), no order puts every outlet after its gate's body, and a gate whose outlet comes first sends its water on a season late.
   - The circles are only among the gates that *could* pass water. A gate never passes water below its cutoff and natural flow runs downhill, so the water actually flowing at any moment runs strictly from higher water to lower, and can never come back round: two gates between the same lakes never both pass, and nor does a gate against the natural flow while the water it would pump against is spilling.
   - *Fix* in the gate tool (step 31): link in the drainage order only the gates that can pass at the season's start (their lake above their cutoff), which leaves no circles. A gate's water is then late only when its lake reaches its cutoff, or two lakes' levels cross, during the season.
-  - *Revisit* if gates between lakes become common: solve the two lakes together, as one node in the drainage order, which removes both the overshoot and the late water. Model the gates between them as one connection with a rate, flowing from the higher lake to the lower; with a flow f between them, each lake is the single-lake solve, and bisection on f finds where their levels meet, or the full rate if they never do. Chains of more than two lakes need nested solves or iteration.
+  - *Revisit* if gates between lakes become common: solve the two lakes together, as one node in the drainage order, which removes both the overshoot and the late water. Model the gates between them as one connection with a maximum discharge, from the higher lake to the lower; with a discharge f between them, each lake is the single-lake solve, and bisection on f finds where their levels meet, or the full maximum if they never do. Chains of more than two lakes need nested solves or iteration.
 - **Thin water over a terrace draws as patchy shoreline.** A lake rising across a flat terrace covers all of it at once, at whatever depth the season's end leaves: on the scene's map from empty, one lake (body 8) put 43 vertices under 3 mm of water in its second season, and 41 cm the next. All water is drawn as water, and a sheet that thin along the terrace's edges is nearly all shoreline, so it shows as many small pools with faded, foamed, noisy edges, with the ground showing through.
   - It lasts about a season each time a filling lake crosses a terrace. Sheets under 1 cm turn up only when the level lands that close to a terrace (54 vertices in that season, none after the second year); sheets of 1–5 cm, a few dozen vertices a season in the early years.
   - Rounding the shown depth to the centimetre would hide sheets under 5 mm, but the view would then disagree with gameplay that counts them as wet ground. Rounding inside the simulation would lose water every tick and stall lakes rising less than half a centimetre a season.
@@ -395,10 +418,11 @@ Other procedural generation techniques mentioned
 - **Flow accumulation:** for each vertex, the water from upstream draining through it.
 - **Hydraulic erosion:** simulated water carving terrain by picking up and depositing sediment.
 - **Thermal erosion:** material sliding off slopes steeper than a stability threshold.
-- **Edit layer, effective ground:** the player's changes to the ground's height (dams, canal beds), kept apart from the generated terrain; the effective ground is the two added together, which is what the water reads (3.5).
+- **Edit layer, effective ground:** the player's changes to the ground's height (dams), kept apart from the generated terrain; the effective ground is the two added together, which is what the water drains over (3.5). Canal beds are cut only into the drawn ground.
 - **Link:** the connection between two neighbouring vertices along a tile side, which water flows along.
 - **Water body:** standing water that stores a volume between water ticks: a lake in a closed hollow, or a reservoir behind a dam. It overflows at its spill point once its level reaches its spill level.
-- **Gate, spillway:** a passage from an inlet in a water body to an outlet beyond it, letting the body's water out at up to a set rate once its level stands above the gate's sill and the water at its outlet (3.5). An uncontrolled spillway is a notch in a dam, the body's spill point.
+- **Water transfer:** something built to move water from an inlet to an outlet, taking up to its maximum discharge: a gate or a canal's channel.
+- **Gate, spillway:** a passage from an inlet in a water body to an outlet beyond it, letting the body's water out at up to a set maximum discharge once its level stands above the gate's sill and the water at its outlet (3.5). An uncontrolled spillway is a notch in a dam, the body's spill point.
 - **Rating curve:** how a river's depth and width grow with its discharge.
 - **Water table:** the underground elevation at which soil becomes saturated.
 - **Gaining / losing stream:** a stream the water table feeds, versus one that leaks into the aquifer.

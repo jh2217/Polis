@@ -24,7 +24,7 @@ namespace Polis.Sim.Hydrology
 
         /// <summary>
         /// Every node, each after all the nodes upstream of it, where besides its downstream node a node can also send
-        /// water along links (such as a gate, from a water body to its outlet); false if the water then goes round in a
+        /// water along links (such as a water transfer, from a water body to its outlet); false if the water then goes round in a
         /// circle, and order is null.
         /// </summary>
         /// <param name="downstream">The node each node's water flows to, or -1 where it leaves the network.</param>

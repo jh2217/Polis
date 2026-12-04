@@ -80,7 +80,18 @@ ground should: a stream wetting ground away from the river and the dam, a route 
 dry land that the live water does not carry, water lost on its way off the map, or a negative or non-finite discharge.
 With 0 seasons it checks instead that the dam changed neither depth nor discharge, since the water follows an edit only at the next tick. It exits with code 1 if any dam is flagged; `list` prints every one instead of the first five. Run it after any change
 to the drainage or to the edits; it flags 378 of the 419 dams if the river's course above a dam stops steering the
-water. For a new kind of edit (a canal, a gate), copy it and rewrite what it builds.
+water. For a new kind of edit (a gate), copy it and rewrite what it builds.
+
+## Probes/CanalSweep: what a canal does to the water
+
+```
+dotnet run -c Release --project Probes/CanalSweep
+```
+
+Builds canals from the scene map's river, streams and lakes and reports how often each refusal fires. It flags a canal
+that changes the water anywhere but along itself and downstream of its intake and end, leaves invalid values, leaves a
+trace when removed before a tick, or breaks when a dam is built after it, and exits with code 1. Run it after any change
+to canals or to the drainage.
 
 ## Notes
 

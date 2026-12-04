@@ -54,6 +54,15 @@
 - Name settings and other public fields for what a designer sees in the world, not for the algorithm behind them: say "air", "ridge", "rain", not "parcel", "lookahead", "knee" or "inertia". Someone who has never read the implementation should be able to tell what a setting does and which way to turn it from its name and summary alone.
 - Elevation and height: "elevation" is continuous metres above sea level (a `FloatMap`, before the terrain is rounded); "height" is whole height steps above the map's lowest possible ground, which lies at the site elevation (a `HeightMap`). Convert between them only with the site elevation and `GridScale`, as `HeightSteps.Of` and `TemperatureGenerator` do. Plain "height" is fine for a vertical distance or difference when its unit is stated ("metres of height above the lowest ground"). Every comment on a value states its unit.
 - Prefix the settings of one mechanism with a shared word (`AirRiseRate`, `AirSinkRate`) so they group together in the inspector.
+- Water quantities have one word each, in names of members and parameters and in comments:
+  - "Discharge": water on the move, in m³/s (`LocalDischarge`, `ChannelDischarge()`, `MinDischarge`). Water entering or leaving a map or a water body may instead be named by where it goes (`Inflow`, `Outflow`, `Spill`).
+  - "Volume" or "Capacity": stored or released water, in m³.
+  - "Flow": which way water goes (`FlowDirections`, `FlowAccumulation`), never how much.
+  - "Rate": how fast a process happens (`AirRiseRate`), never a quantity of water or a limit on it.
+  - A short-lived local, a private method's parameter or a private scratch field may be named for its role (`passing`, `share`, `_reaching`), with its unit in a comment where it is declared.
+- Name a limit `Max...` or `Min...` after the quantity it limits (`MaxDischarge`, `MinDischarge`).
+- Name a query for the state of one thing `...Of(thing)` (`VolumeOf`, `LevelOf`, `SpillOf`, `DischargeOf`), and a lookup by position or by another value `...At` (`ReleasedAt`, `LevelAt`, `DepthAt`).
+- Something built to move water from one place to another is a `WaterTransfer` (`Gate`, `Channel`); use "transfer" where either will do, and the kind's name only where it matters.
 - When one list or set is passed to several consumers that use it for different purposes (the river's course as pit filling's outlets and as flow routing's steering), give each purpose its own name at the call, so that a change for one purpose (a dam trimming the outlets) cannot silently change the other.
 
 ## Access modifiers

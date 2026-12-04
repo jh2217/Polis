@@ -23,9 +23,9 @@ namespace Polis.Sim.Tests.Water
         // Water on the ground with every vertex flowing east (GridFixtures.EastwardFlow), the given sources in m3/s,
         // and the same rain and warmth everywhere.
         private static SurfaceWater FlowingEast(HeightMap ground, FloatMap sources, float rain = BalancedRain, float temperature = BalancedTemperature,
-            GridScale? scale = null, Gates gates = null) =>
+            GridScale? scale = null, WaterTransfers transfers = null) =>
             new SurfaceWater(ground, PitFilling.Filled(ground), GridFixtures.EastwardFlow(ground.Size), sources,
-                GridFixtures.Level(ground.Size, rain), GridFixtures.Level(ground.Size, temperature), scale ?? Scale, gates);
+                GridFixtures.Level(ground.Size, rain), GridFixtures.Level(ground.Size, temperature), scale ?? Scale, transfers);
 
         // Level ground 3 steps high with a hollow 3 steps (6 m) deep at each given vertex: one tile each, 600 m3.
         private static HeightMap Hollows(int tiles, params (int x, int y)[] hollows)
@@ -591,20 +591,20 @@ namespace Polis.Sim.Tests.Water
             return ground;
         }
 
-        // A gate from the hollow at (4, 4) to the trench at (4, 6), on a new Gates for the map.
-        private static Gates OneGate(HeightMap ground, int sill, float rate, out Gate gate)
+        // A gate from the hollow at (4, 4) to the trench at (4, 6), on a new WaterTransfers for the map.
+        private static WaterTransfers OneGate(HeightMap ground, int sill, float maxDischarge, out Gate gate)
         {
-            var gates = new Gates(ground.Size);
-            gate = new Gate((4, 4), (4, 6), sill, rate);
-            gates.Add(gate);
-            return gates;
+            var transfers = new WaterTransfers(ground.Size);
+            gate = new Gate((4, 4), (4, 6), sill, maxDischarge);
+            transfers.Add(gate);
+            return transfers;
         }
 
         [Test]
         public void Tick_ABottomOutlet_DrainsAFullBodyAtItsRate_DownToItsSill_AndNoLower()
         {
             var ground = HollowBesideATrench();
-            var water = FlowingEast(ground, new FloatMap(ground.Size), gates: OneGate(ground, 1, PerTick(36), out var gate));
+            var water = FlowingEast(ground, new FloatMap(ground.Size), transfers: OneGate(ground, 1, PerTick(36), out var gate));
             var body = water.Bodies.All[0];
             water.SetVolume(body, body.Capacity);
 
@@ -613,20 +613,20 @@ namespace Polis.Sim.Tests.Water
             // 36 m3 a tick, which flows on from the outlet and off the map within the same tick.
             Assert.AreEqual(564.0, water.VolumeOf(body), 1e-3);
             Assert.AreEqual(0.0, water.ReleasedAt(4, 6));
-            Assert.AreEqual(PerTick(36), water.GateFlowOf(gate), PerTick(1e-3));
+            Assert.AreEqual(PerTick(36), water.DischargeOf(gate), PerTick(1e-3));
             Assert.AreEqual(PerTick(36), water.OutflowLastTick, PerTick(1e-3));
 
             // Down to the sill, 2 m above the hollow's floor: 200 m3 left in its one 100 m2 tile.
             for (int tick = 0; tick < 20; tick++) water.Tick();
             Assert.AreEqual(200.0, water.VolumeOf(body), 1e-3);
-            Assert.AreEqual(0f, water.GateFlowOf(gate));
+            Assert.AreEqual(0f, water.DischargeOf(gate));
         }
 
         [Test]
         public void Tick_InflowBelowAGatesRate_PassesThroughIt_AndNothingSpills()
         {
             var ground = HollowBesideATrench();
-            var water = FlowingEast(ground, Source(ground.Size, 2, 4, PerTick(18)), gates: OneGate(ground, 2, PerTick(36), out var gate));
+            var water = FlowingEast(ground, Source(ground.Size, 2, 4, PerTick(18)), transfers: OneGate(ground, 2, PerTick(36), out var gate));
             var body = water.Bodies.All[0];
             water.SetVolume(body, body.Capacity);
 
@@ -635,7 +635,7 @@ namespace Polis.Sim.Tests.Water
 
             Assert.AreEqual(400.0, water.VolumeOf(body), 1e-3);
             Assert.AreEqual(0f, water.SpillOf(body));
-            Assert.AreEqual(PerTick(18), water.GateFlowOf(gate), PerTick(1e-3));
+            Assert.AreEqual(PerTick(18), water.DischargeOf(gate), PerTick(1e-3));
             Assert.AreEqual(PerTick(18), water.OutflowLastTick, PerTick(1e-3));
         }
 
@@ -643,14 +643,14 @@ namespace Polis.Sim.Tests.Water
         public void Tick_InflowAboveAGatesRate_StillFillsTheBody_AndSpillsTheRest()
         {
             var ground = HollowBesideATrench();
-            var water = FlowingEast(ground, Source(ground.Size, 2, 4, PerTick(72)), gates: OneGate(ground, 0, PerTick(36), out var gate));
+            var water = FlowingEast(ground, Source(ground.Size, 2, 4, PerTick(72)), transfers: OneGate(ground, 0, PerTick(36), out var gate));
             var body = water.Bodies.All[0];
 
             // 36 m3 a tick net in: 600 m3 within 17 ticks.
             for (int tick = 0; tick < 30; tick++) water.Tick();
 
             Assert.AreEqual(body.Capacity, water.VolumeOf(body), 1e-6);
-            Assert.AreEqual(PerTick(36), water.GateFlowOf(gate), PerTick(1e-3));
+            Assert.AreEqual(PerTick(36), water.DischargeOf(gate), PerTick(1e-3));
             Assert.AreEqual(PerTick(36), water.SpillOf(body), PerTick(1e-3));
             Assert.AreEqual(PerTick(72), water.OutflowLastTick, PerTick(1e-3));
         }
@@ -659,7 +659,7 @@ namespace Polis.Sim.Tests.Water
         public void Tick_AClosedGate_ChangesNothing()
         {
             var ground = HollowBesideATrench();
-            var gated = FlowingEast(ground, Source(ground.Size, 2, 4, PerTick(36)), gates: OneGate(ground, 0, 0f, out _));
+            var gated = FlowingEast(ground, Source(ground.Size, 2, 4, PerTick(36)), transfers: OneGate(ground, 0, 0f, out _));
             var plain = FlowingEast(ground, Source(ground.Size, 2, 4, PerTick(36)));
 
             for (int tick = 0; tick < 30; tick++)
@@ -677,26 +677,26 @@ namespace Polis.Sim.Tests.Water
         public void Tick_ChangesToAGateOrTheGates_TakeEffectInTheNextTick()
         {
             var ground = HollowBesideATrench();
-            var gates = OneGate(ground, 0, 0f, out var gate);
-            var water = FlowingEast(ground, new FloatMap(ground.Size), gates: gates);
+            var transfers = OneGate(ground, 0, 0f, out var gate);
+            var water = FlowingEast(ground, new FloatMap(ground.Size), transfers: transfers);
             water.SetVolume(water.Bodies.All[0], 600);
             water.Tick();
-            Assert.AreEqual(0f, water.GateFlowOf(gate));
+            Assert.AreEqual(0f, water.DischargeOf(gate));
 
-            gate.Rate = PerTick(36);
+            gate.MaxDischarge = PerTick(36);
             water.Tick();
-            Assert.AreEqual(PerTick(36), water.GateFlowOf(gate), PerTick(1e-3));
+            Assert.AreEqual(PerTick(36), water.DischargeOf(gate), PerTick(1e-3));
 
             var second = new Gate((4, 4), (5, 6), 0, PerTick(72));
-            gates.Add(second);
+            transfers.Add(second);
             water.Tick();
-            Assert.AreEqual(PerTick(72), water.GateFlowOf(second), PerTick(1e-3));
+            Assert.AreEqual(PerTick(72), water.DischargeOf(second), PerTick(1e-3));
 
-            gates.Remove(gate);
-            gates.Remove(second);
+            transfers.Remove(gate);
+            transfers.Remove(second);
             water.Tick();
-            Assert.AreEqual(0f, water.GateFlowOf(gate));
-            Assert.AreEqual(0f, water.GateFlowOf(second));
+            Assert.AreEqual(0f, water.DischargeOf(gate));
+            Assert.AreEqual(0f, water.DischargeOf(second));
         }
 
         [Test]
@@ -704,7 +704,7 @@ namespace Polis.Sim.Tests.Water
         {
             var ground = HollowBesideATrench();
             float source = PerTick(14.4);
-            var water = FlowingEast(ground, Source(ground.Size, 2, 4, source), gates: OneGate(ground, 1, PerTick(36), out _));
+            var water = FlowingEast(ground, Source(ground.Size, 2, 4, source), transfers: OneGate(ground, 1, PerTick(36), out _));
             water.SetVolume(water.Bodies.All[0], 600);
             double start = water.StoredVolume + water.ReleasedVolume;
             double added = 0, left = 0;
@@ -722,20 +722,20 @@ namespace Polis.Sim.Tests.Water
         public void Tick_AGateWithNoBodyAtItsInlet_OrItsOutletInTheSameBody_PassesNothing()
         {
             var ground = Hollows(8, (4, 4), (5, 4));
-            var gates = new Gates(ground.Size);
+            var transfers = new WaterTransfers(ground.Size);
             var dry = new Gate((2, 2), (2, 6), 0, 1f);
             var within = new Gate((4, 4), (5, 4), 0, 1f);
-            gates.Add(dry);
-            gates.Add(within);
-            var water = FlowingEast(ground, new FloatMap(ground.Size), gates: gates);
+            transfers.Add(dry);
+            transfers.Add(within);
+            var water = FlowingEast(ground, new FloatMap(ground.Size), transfers: transfers);
             var body = water.Bodies.All[0];
             water.SetVolume(body, body.Capacity);
 
             water.Tick();
 
             Assert.AreEqual(body.Capacity, water.VolumeOf(body), 1e-3);
-            Assert.AreEqual(0f, water.GateFlowOf(dry));
-            Assert.AreEqual(0f, water.GateFlowOf(within));
+            Assert.AreEqual(0f, water.DischargeOf(dry));
+            Assert.AreEqual(0f, water.DischargeOf(within));
             Assert.AreEqual(0.0, water.ReleasedVolume);
         }
 
@@ -745,12 +745,12 @@ namespace Polis.Sim.Tests.Water
             // Two hollows of one tile: the gate from the west one, half full (3 m), to the east one, full (6 m), on
             // higher water; and to the ground beside it (6 m), on higher ground.
             var ground = Hollows(8, (2, 4), (6, 4));
-            var gates = new Gates(ground.Size);
+            var transfers = new WaterTransfers(ground.Size);
             var toLake = new Gate((2, 4), (6, 4), 0, 1f);
             var toGround = new Gate((2, 4), (2, 2), 0, 1f);
-            gates.Add(toLake);
-            gates.Add(toGround);
-            var water = FlowingEast(ground, new FloatMap(ground.Size), gates: gates);
+            transfers.Add(toLake);
+            transfers.Add(toGround);
+            var water = FlowingEast(ground, new FloatMap(ground.Size), transfers: transfers);
             var west = water.Bodies.At(2, 4);
             var east = water.Bodies.At(6, 4);
             water.SetVolume(west, 300);
@@ -759,8 +759,8 @@ namespace Polis.Sim.Tests.Water
             water.Tick();
 
             Assert.AreEqual(300.0, water.VolumeOf(west), 1e-3);
-            Assert.AreEqual(0f, water.GateFlowOf(toLake));
-            Assert.AreEqual(0f, water.GateFlowOf(toGround));
+            Assert.AreEqual(0f, water.DischargeOf(toLake));
+            Assert.AreEqual(0f, water.DischargeOf(toGround));
         }
 
         [Test]
@@ -768,10 +768,10 @@ namespace Polis.Sim.Tests.Water
         {
             // Two hollows of one tile, the west one full and the east one empty: 36 m3 a tick through the gate.
             var ground = Hollows(8, (2, 4), (6, 4));
-            var gates = new Gates(ground.Size);
+            var transfers = new WaterTransfers(ground.Size);
             var gate = new Gate((2, 4), (6, 4), 0, PerTick(36));
-            gates.Add(gate);
-            var water = FlowingEast(ground, new FloatMap(ground.Size), gates: gates);
+            transfers.Add(gate);
+            var water = FlowingEast(ground, new FloatMap(ground.Size), transfers: transfers);
             var west = water.Bodies.At(2, 4);
             var east = water.Bodies.At(6, 4);
             water.SetVolume(west, west.Capacity);
@@ -784,7 +784,7 @@ namespace Polis.Sim.Tests.Water
             Assert.AreEqual(600.0, water.VolumeOf(west) + water.VolumeOf(east), 1e-2);
             Assert.AreEqual(300.0, water.VolumeOf(west), 36.0 + 1e-3);
             Assert.AreEqual(water.LevelOf(west), water.LevelOf(east), 0.36f + 1e-3f);
-            Assert.AreEqual(0f, water.GateFlowOf(gate));
+            Assert.AreEqual(0f, water.DischargeOf(gate));
         }
 
         [Test]
@@ -793,21 +793,21 @@ namespace Polis.Sim.Tests.Water
             var ground = HollowBesideATrench();
 
             // More than the gate passes: full, spilling the rest less the hollow's evaporation.
-            var high = FlowingEast(ground, Source(ground.Size, 2, 4, 0.02f), rain: 0f, temperature: 15f, gates: OneGate(ground, 1, 0.01f, out var highGate));
+            var high = FlowingEast(ground, Source(ground.Size, 2, 4, 0.02f), rain: 0f, temperature: 15f, transfers: OneGate(ground, 1, 0.01f, out var highGate));
             var highBody = high.Bodies.All[0];
             high.StartAtBalance();
             Assert.AreEqual(highBody.Capacity, high.VolumeOf(highBody));
-            Assert.AreEqual(0.01f, high.GateFlowOf(highGate), 1e-7f);
+            Assert.AreEqual(0.01f, high.DischargeOf(highGate), 1e-7f);
             Assert.AreEqual(0.01 - EvaporationPerTile, high.SpillOf(highBody), 1e-7);
             Assert.AreEqual(0.02 - EvaporationPerTile, high.OutflowLastTick, 1e-7);
 
             // Less: at the sill, 2 m up (200 m3), the gate passing all that reaches the lake less its evaporation.
-            var low = FlowingEast(ground, Source(ground.Size, 2, 4, 0.005f), rain: 0f, temperature: 15f, gates: OneGate(ground, 1, 0.01f, out var lowGate));
+            var low = FlowingEast(ground, Source(ground.Size, 2, 4, 0.005f), rain: 0f, temperature: 15f, transfers: OneGate(ground, 1, 0.01f, out var lowGate));
             var lowBody = low.Bodies.All[0];
             low.StartAtBalance();
             Assert.AreEqual(200.0, low.VolumeOf(lowBody), 1e-6);
             Assert.AreEqual(0f, low.SpillOf(lowBody));
-            Assert.AreEqual(0.005 - EvaporationPerTile, low.GateFlowOf(lowGate), 1e-7);
+            Assert.AreEqual(0.005 - EvaporationPerTile, low.DischargeOf(lowGate), 1e-7);
             Assert.AreEqual(0.005 - EvaporationPerTile, low.OutflowLastTick, 1e-7);
         }
 
@@ -818,10 +818,10 @@ namespace Polis.Sim.Tests.Water
             // goes round in a circle, so no order puts the gate's outlet after its body, and its water flows on from
             // the outlet in the next tick.
             var ground = Hollows(8, (2, 4), (4, 4));
-            var gates = new Gates(ground.Size);
+            var transfers = new WaterTransfers(ground.Size);
             var gate = new Gate((4, 4), (2, 4), 0, PerTick(36));
-            gates.Add(gate);
-            var water = FlowingEast(ground, new FloatMap(ground.Size), gates: gates);
+            transfers.Add(gate);
+            var water = FlowingEast(ground, new FloatMap(ground.Size), transfers: transfers);
             var west = water.Bodies.At(2, 4);
             var east = water.Bodies.At(4, 4);
             water.SetVolume(east, 300);
@@ -831,7 +831,7 @@ namespace Polis.Sim.Tests.Water
             Assert.AreEqual(264.0, water.VolumeOf(east), 1e-3);
             Assert.AreEqual(0.0, water.VolumeOf(west));
             Assert.AreEqual(36.0, water.ReleasedAt(2, 4), 1e-3);
-            Assert.AreEqual(PerTick(36), water.GateFlowOf(gate), PerTick(1e-3));
+            Assert.AreEqual(PerTick(36), water.DischargeOf(gate), PerTick(1e-3));
             for (int tick = 0; tick < 5; tick++)
             {
                 water.Tick();
@@ -849,10 +849,10 @@ namespace Polis.Sim.Tests.Water
             var fine = HollowBesideATrench(6);
             var waters = new[]
             {
-                FlowingEast(coarse, new FloatMap(coarse.Size), scale: new GridScale(10f, 2f), gates: OneGate(coarse, 1, PerTick(36), out var coarseGate)),
-                FlowingEast(fine, new FloatMap(fine.Size), scale: new GridScale(10f, 1f), gates: OneGate(fine, 2, PerTick(36), out var fineGate)),
+                FlowingEast(coarse, new FloatMap(coarse.Size), scale: new GridScale(10f, 2f), transfers: OneGate(coarse, 1, PerTick(36), out var coarseGate)),
+                FlowingEast(fine, new FloatMap(fine.Size), scale: new GridScale(10f, 1f), transfers: OneGate(fine, 2, PerTick(36), out var fineGate)),
             };
-            var gates = new[] { coarseGate, fineGate };
+            var transfers = new[] { coarseGate, fineGate };
 
             for (int i = 0; i < waters.Length; i++)
             {
@@ -864,8 +864,149 @@ namespace Polis.Sim.Tests.Water
                 Assert.AreEqual(420.0, water.VolumeOf(body), 1e-3);
                 for (int tick = 0; tick < 20; tick++) water.Tick();
                 Assert.AreEqual(200.0, water.VolumeOf(body), 1e-3);
-                Assert.AreEqual(0f, water.GateFlowOf(gates[i]));
+                Assert.AreEqual(0f, water.DischargeOf(transfers[i]));
             }
+        }
+
+        // A canal along column x from row `from` to row `to`, its bed level at `bed` steps.
+        private static Channel ColumnChannel(int x, int from, int to, int bed, float maxDischarge)
+        {
+            var route = new (int x, int y)[to - from + 1];
+            var beds = new int[route.Length];
+            for (int i = 0; i < route.Length; i++)
+            {
+                route[i] = (x, from + i);
+                beds[i] = bed;
+            }
+            return new Channel(route, beds, maxDischarge);
+        }
+
+        private static WaterTransfers With(HeightMap ground, WaterTransfer gate)
+        {
+            var transfers = new WaterTransfers(ground.Size);
+            transfers.Add(gate);
+            return transfers;
+        }
+
+        [TestCase(0.25f, 0.25f)]
+        [TestCase(1f, 1f)]
+        [TestCase(5f, 1f)]
+        public void Tick_AChannelFromAStream_TakesUpToItsMaxDischarge_AndDeliversItAtItsEnd(float maxDischarge, float taken)
+        {
+            var ground = GridFixtures.Level(8, 3);
+            var canal = ColumnChannel(3, 2, 5, 3, maxDischarge);
+            var water = FlowingEast(ground, Source(ground.Size, 1, 2, 1f), transfers: With(ground, canal));
+
+            water.Tick();
+
+            Assert.AreEqual(taken, water.DischargeOf(canal), 1e-6f);
+            Assert.AreEqual(1f - taken, water.Discharge[3, 2], 1e-6f, "what goes on down the stream");
+            Assert.AreEqual(1f - taken, water.Discharge[6, 2], 1e-6f);
+            Assert.AreEqual(taken, water.Discharge[6, 5], 1e-6f, "what runs on from the canal's end");
+            Assert.AreEqual(1f, water.OutflowLastTick, 1e-6f, "water was made or lost");
+            Assert.AreEqual(taken, water.ChannelDischarge()[3, 3], 1e-6f);
+            Assert.AreEqual(taken, water.ChannelDischarge()[3, 4], 1e-6f);
+            Assert.AreEqual(0f, water.ChannelDischarge()[3, 2]);
+            Assert.AreEqual(0f, water.ChannelDischarge()[3, 5]);
+        }
+
+        [Test]
+        public void Tick_AStreamCrossingAChannel_DoesNotMixWithIt()
+        {
+            var ground = GridFixtures.Level(8, 3);
+            var sources = Source(ground.Size, 1, 2, 1f);
+            sources[1, 4] = 2f;
+            var water = FlowingEast(ground, sources, transfers: With(ground, ColumnChannel(3, 2, 6, 3, 0.5f)));
+
+            water.Tick();
+
+            Assert.AreEqual(2f, water.Discharge[3, 4], 1e-6f);
+            Assert.AreEqual(2f, water.Discharge[6, 4], 1e-6f);
+            Assert.AreEqual(0.5f, water.Discharge[6, 6], 1e-6f);
+        }
+
+        [Test]
+        public void Depth_AChannelIsWetOnItsOwnVertices_ButNotUnderARaisedBed()
+        {
+            var ground = GridFixtures.Level(8, 3);
+            ground[3, 4] = 1;
+            var canal = ColumnChannel(3, 2, 6, 3, 5f);
+            var water = new SurfaceWater(ground, ground, GridFixtures.EastwardFlow(ground.Size), Source(ground.Size, 1, 2, 5f),
+                GridFixtures.Level(ground.Size, BalancedRain), GridFixtures.Level(ground.Size, BalancedTemperature), Scale, With(ground, canal));
+
+            water.Tick();
+
+            var depth = water.Depth();
+            Assert.AreEqual(StreamChannel.DepthAt(5f), depth[3, 3], 1e-5f);
+            Assert.AreEqual(0f, depth[3, 4], "ground under a raised bed");
+            Assert.AreEqual(0f, depth[2, 3], "ground beside the canal");
+            Assert.AreEqual(0f, depth[4, 3], "ground beside the canal");
+        }
+
+        [Test]
+        public void Tick_AChannelFromALake_DrawsOnlyTheWaterAboveItsSill()
+        {
+            // A lake of one vertex, 6 m deep; the canal's sill 2 steps (4 m) up it, its bed raised clear of nothing else.
+            var ground = Hollows(8, (4, 2));
+            var canal = ColumnChannel(4, 2, 5, 2, 10f);
+            var water = FlowingEast(ground, new FloatMap(ground.Size), transfers: With(ground, canal));
+            var body = water.Bodies.All[0];
+            water.SetVolume(body, body.Capacity);
+
+            water.Tick();
+
+            Assert.AreEqual(4f, water.LevelOf(body), 1e-4f);
+            Assert.AreEqual(PerTick(200), water.DischargeOf(canal), PerTick(1e-2));
+            Assert.AreEqual(PerTick(200), water.Discharge[6, 5], PerTick(1e-2));
+        }
+
+        [Test]
+        public void Tick_AChannelMeetingALakeOnItsWay_GivesItItsWater()
+        {
+            var ground = Hollows(8, (3, 4));
+            var canal = ColumnChannel(3, 2, 6, 3 + 1, 1f);
+            // The bed stands a step above the lake's overflow level, so the canal passes over; lowered to it, it does not.
+            var over = FlowingEast(ground, Source(ground.Size, 1, 2, PerTick(36)), transfers: With(ground, canal));
+            Assert.AreEqual(4, canal.DeliveryIndex(over.Bodies));
+            var cut = ColumnChannel(3, 2, 6, 2, 1f);
+            var into = FlowingEast(ground, Source(ground.Size, 1, 2, PerTick(36)), transfers: With(ground, cut));
+
+            into.Tick();
+
+            Assert.AreEqual(2, cut.DeliveryIndex(into.Bodies));
+            Assert.AreEqual(36.0, into.VolumeOf(into.Bodies.All[0]), 1e-2);
+            Assert.AreEqual(0f, into.Discharge[6, 6]);
+        }
+
+        [Test]
+        public void WouldCircle_WhenTheOutletDrainsPastTheInlet()
+        {
+            var ground = GridFixtures.Level(8, 3);
+            var water = FlowingEast(ground, new FloatMap(ground.Size));
+            var back = new Channel(new[] { (5, 2), (5, 3), (4, 3), (3, 3), (3, 2) }, new[] { 3, 3, 3, 3, 3 }, 1f);
+
+            Assert.IsTrue(water.WouldCircle(back));
+            Assert.IsFalse(water.WouldCircle(ColumnChannel(3, 2, 5, 3, 1f)));
+        }
+
+        [TestCase(10f, 2f, 2)]
+        [TestCase(20f, 1f, 4)]
+        public void Tick_AChannelFromALake_IsTheSameInMetresAtAnyStepSize(float tile, float step, int sill)
+        {
+            // The same lake in metres: 6 m deep, with 400 m2 of it at either tile size, the canal's sill 4 m up.
+            var scale = new GridScale(tile, step);
+            var ground = GridFixtures.Level(8, (int)(6 / step));
+            int tilesOfLake = (int)(400 / (tile * tile));
+            for (int x = 2; x < 2 + tilesOfLake; x++) ground[x, 2] = 0;
+            var canal = ColumnChannel(2, 2, 5, (int)(4 / step), 10f);
+            var water = FlowingEast(ground, new FloatMap(ground.Size), scale: scale, transfers: With(ground, canal));
+            var body = water.Bodies.All[0];
+            water.SetVolume(body, body.Capacity);
+
+            water.Tick();
+
+            Assert.AreEqual(4f, water.LevelOf(body), 1e-4f);
+            Assert.AreEqual(PerTick(800), water.DischargeOf(canal), PerTick(1e-1));
         }
     }
 }

@@ -18,8 +18,8 @@ namespace Polis.Sim.Hydrology
         // Spacing of the line's points, in tiles.
         private const float PointSpacing = 0.5f;
         // How far along its edge, as a share of the edge's length, the river may enter or leave: away from the corners.
-        private const float LeastEdgePosition = 0.25f;
-        private const float MostEdgePosition = 0.75f;
+        private const float MinEdgePosition = 0.25f;
+        private const float MaxEdgePosition = 0.75f;
         // How strongly the valley avoids high ground: each metre of height above the lowest ground makes a step this
         // much more costly, as a share of its length, so 0.2 doubles the cost of a step 5 m up.
         private const float CostPerMetreUp = 0.2f;
@@ -93,8 +93,8 @@ namespace Polis.Sim.Hydrology
         {
             var size = ground.Size;
             int length = side == CardinalDirection.West || side == CardinalDirection.East ? size.Y : size.X;
-            int first = (int)Math.Ceiling(LeastEdgePosition * length);
-            int last = Math.Max(first, (int)Math.Floor(MostEdgePosition * length));
+            int first = (int)Math.Ceiling(MinEdgePosition * length);
+            int last = Math.Max(first, (int)Math.Floor(MaxEdgePosition * length));
             (int x, int y) best = default;
             float bestHeight = float.MaxValue;
             for (int k = first; k <= last; k++)

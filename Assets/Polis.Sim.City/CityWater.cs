@@ -14,30 +14,41 @@ namespace Polis.Sim.City
     /// a season of game time (SurfaceWater.TickSeconds). The ground is the generated terrain with the player's edits
     /// (Edits) applied; after changing them, Recompute. An edit changes the ground at once but not the water: it stays as
     /// the last Tick left it, and follows the new ground at the next Tick. So nothing about the water changes while time
-    /// stands still, and an edit taken back before the next Tick leaves no trace. Gates (Gates) let water out of the
-    /// lakes; changes to them take effect from the next Tick, with no Recompute.
+    /// stands still, and an edit taken back before the next Tick leaves no trace. Water transfers (Transfers) are what the player builds to move water: gates let it out of the
+    /// lakes; changes to them take effect from the next Tick, with no Recompute. Canals (Canal) are walled channels: their
+    /// beds are cut into Ground but not into the ground the water drains over, and their water follows the same rule of
+    /// ground at once, water at the next Tick.
     /// </summary>
     public sealed class CityWater
     {
         private readonly List<Dam> _dams = new List<Dam>();
+        private readonly List<Canal> _canals = new List<Canal>();
         private SurfaceWater _water;
-        // The ground _water lies on; Ground once the water has followed the edits.
+        // Ground as of the last Tick, which the water is drawn on.
         private HeightMap _waterGround;
-        // The drainage of Ground, when it is not yet the ground of _water; null when it is.
+        // The ground the water drains over as of the last Recompute (the terrain with the dams; canals are not cut into
+        // it), and the one _water was built on.
+        private HeightMap _drainageGround;
+        private HeightMap _waterDrainageGround;
+        // The static drainage of _drainageGround.
+        private FlowDirections _flow;
+        private FloatMap _drainageDischarge;
+        // The drainage of _drainageGround, when it is not yet the ground of _water; null when it is.
         private CityHydrology.Result _pending;
 
         /// <summary>The map the water lies on.</summary>
         public CityMapState Map { get; }
 
-        /// <summary>The ground as of the last Recompute, in height steps: the terrain with the edits applied. The water lies on it from the next Tick (WaterGround).</summary>
+        /// <summary>The ground as of the last Recompute, in height steps: the terrain with the edits applied and the canals' beds cut. The water lies on it from the next Tick (WaterGround).</summary>
         public HeightMap Ground { get; private set; }
 
         /// <summary>The ground the water lies on, in height steps: Ground as of the last Tick, so it differs from Ground between an edit and the next Tick. Draw the water on this.</summary>
         public HeightMap WaterGround => _waterGround;
 
         /// <summary>
-        /// Ground with every depression filled to the level at which it overflows, as of the last Recompute, in height
-        /// steps. Where it is above Ground, a lake could stand.
+        /// The ground the water drains over (Ground without the canals' cuts) with every depression filled to the level at
+        /// which it overflows, as of the last Recompute, in height steps. Where it is above Ground, away from canals, a
+        /// lake could stand.
         /// </summary>
         public HeightMap Filled { get; private set; }
 
@@ -50,8 +61,11 @@ namespace Polis.Sim.City
         /// <summary>The player's changes to the ground's height; the water sees them after Recompute.</summary>
         internal GroundEdits Edits { get; } = new GroundEdits();
 
-        /// <summary>The map's gates; the water follows changes to them from the next Tick, with no Recompute.</summary>
-        internal Gates Gates { get; }
+        /// <summary>The map's gates and canal channels; the water follows changes to them from the next Tick, with no Recompute.</summary>
+        internal WaterTransfers Transfers { get; }
+
+        /// <summary>The canals built, oldest first.</summary>
+        internal IReadOnlyList<Canal> Canals => _canals;
 
         /// <summary>The surface water itself, as of the last Tick (it lies on WaterGround).</summary>
         internal SurfaceWater Surface => _water;
@@ -65,9 +79,13 @@ namespace Polis.Sim.City
         public CityWater(CityMapState map, bool settled = true)
         {
             Map = map ?? throw new ArgumentNullException(nameof(map));
-            Gates = new Gates(map.Size);
+            Transfers = new WaterTransfers(map.Size);
             Ground = map.Heights;
             _waterGround = map.Heights;
+            _drainageGround = map.Heights;
+            _waterDrainageGround = map.Heights;
+            _flow = map.Flow;
+            _drainageDischarge = map.Discharge;
             Filled = map.FilledHeights;
             MaxHeight = map.MaxHeight;
             _water = WaterOn(map.Heights, map.FilledHeights, map.Flow);
@@ -85,6 +103,7 @@ namespace Polis.Sim.City
         public void Tick()
         {
             if (_pending != null) FollowEdits();
+            _waterGround = Ground;
             _water.Tick();
         }
 
@@ -92,7 +111,13 @@ namespace Polis.Sim.City
         public IReadOnlyList<Dam> Dams => _dams;
 
         /// <summary>Whether a dam from start to end with the given crest can be built on the ground now, and if not, why.</summary>
-        public DamProblem CheckDam((int x, int y) start, (int x, int y) end, int crest) => Dam.Check(Ground, start, end, crest);
+        public DamProblem CheckDam((int x, int y) start, (int x, int y) end, int crest)
+        {
+            var problem = Dam.Check(_drainageGround, start, end, crest);
+            if (problem != DamProblem.None) return problem;
+            var line = new HashSet<(int x, int y)>(GridPaths.Line(start, end));
+            return _canals.Any(c => c.Path.Any(line.Contains)) ? DamProblem.CrossesCanal : DamProblem.None;
+        }
 
         /// <summary>
         /// What a dam from start to end with the given crest would flood, without building it: where its building would
@@ -102,7 +127,7 @@ namespace Polis.Sim.City
         public DamFlood PreviewDam((int x, int y) start, (int x, int y) end, int crest)
         {
             RequireBuildable(start, end, crest);
-            var ground = Ground.Copy();
+            var ground = _drainageGround.Copy();
             new Dam(start, end, crest).Edit.ApplyTo(ground);
             var filled = CityHydrology.Filling(Map.Heights, ground, Map.RiverCourse).filled;
 
@@ -144,29 +169,74 @@ namespace Polis.Sim.City
             return true;
         }
 
+        /// <summary>Whether a canal along path with the given drops can be built now, and if not, why (Canal.Check).</summary>
+        internal CanalProblem CheckCanal(IReadOnlyList<(int x, int y)> path, IReadOnlyList<(int point, int steps)> drops = null)
+        {
+            // The lakes as they will be at the next Tick, which is when the canal first carries water.
+            var network = _pending != null ? WaterOn(_drainageGround, _pending.Filled, _pending.Flow) : _water;
+            return Canal.Check(_drainageGround, path, drops, network, _flow, _drainageDischarge, Map.RiverCourse, _dams, _canals);
+        }
+
+        /// <summary>
+        /// Builds a canal along path, its bed dropping where drops says, taking up to maxDischarge m3/s: cuts its bed into Ground
+        /// (Recompute); it carries water from the next Tick.
+        /// </summary>
+        /// <exception cref="ArgumentException">The canal cannot be built there (CheckCanal); the message says why.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">maxDischarge is negative, infinite or not a number.</exception>
+        internal Canal AddCanal(IReadOnlyList<(int x, int y)> path, float maxDischarge, IReadOnlyList<(int point, int steps)> drops = null)
+        {
+            var problem = CheckCanal(path, drops);
+            if (problem != CanalProblem.None) throw new ArgumentException($"A canal cannot be built there: {problem}.");
+            var canal = new Canal(path, drops, Canal.BedsFor(_drainageGround, path, drops), maxDischarge);
+            Transfers.Add(canal.Channel);
+            _canals.Add(canal);
+            Recompute();
+            return canal;
+        }
+
+        /// <summary>Fills a canal in (Recompute); before the next Tick this leaves the water exactly as it was. False, and nothing changes, if it is not there.</summary>
+        internal bool RemoveCanal(Canal canal)
+        {
+            if (!_canals.Remove(canal)) return false;
+            Transfers.Remove(canal.Channel);
+            Recompute();
+            return true;
+        }
+
         /// <summary>
         /// The water flowing through every vertex in cubic metres per second as of the last Tick: the
         /// sources gathered along the drainage, with each lake passing on only what spills. An edit to the ground does not
-        /// change it until the next Tick. The map is the water's own
-        /// and is rewritten by every Tick, so read it at once or copy it.
+        /// change it until the next Tick. It includes what canals carry along their routes. The map may be the water's own,
+        /// rewritten by every Tick, so read it at once or copy it.
         /// </summary>
-        public FloatMap Discharge() => _water.Discharge;
+        public FloatMap Discharge()
+        {
+            var channels = _water.ChannelDischarge();
+            if (channels.Data.All(q => q == 0f)) return _water.Discharge;
+            for (int i = 0; i < channels.Data.Length; i++) channels.Data[i] += _water.Discharge.Data[i];
+            return channels;
+        }
 
-        /// <summary>The width in metres of the stream or river at every vertex, or 0 where none runs; follows Discharge.</summary>
-        public FloatMap StreamWidth() => StreamChannel.WidthOf(_water.Discharge);
+        /// <summary>The width in metres of the stream, river or canal's water at every vertex, or 0 where none runs; follows Discharge.</summary>
+        public FloatMap StreamWidth() => StreamChannel.WidthOf(Discharge());
 
         /// <summary>
-        /// Brings Ground, Filled and MaxHeight up to date with Edits: works the pit filling and drainage out again on the new
-        /// effective ground (CityHydrology). The water itself does not change until the next Tick (Tick), so that nothing about
+        /// Brings Ground, Filled and MaxHeight up to date with Edits and the canals: works the pit filling and drainage out
+        /// again on the new effective ground (CityHydrology), and cuts the canals' beds into Ground. The water itself does not change until the next Tick (Tick), so that nothing about
         /// it moves while time stands still; if the ground is back to what the water lies on, there is nothing left to follow.
         /// </summary>
         internal void Recompute()
         {
-            Ground = Edits.Applied(Map.Heights);
-            var hydrology = CityHydrology.Of(Map.Heights, Ground, Map.RiverCourse, Map.LocalDischarge);
+            _drainageGround = Edits.Applied(Map.Heights);
+            var hydrology = CityHydrology.Of(Map.Heights, _drainageGround, Map.RiverCourse, Map.LocalDischarge);
             Filled = hydrology.Filled;
+            _flow = hydrology.Flow;
+            _drainageDischarge = hydrology.Discharge;
+            var ground = _drainageGround.Copy();
+            foreach (var canal in _canals) canal.CutInto(ground);
+            Ground = ground;
             MaxHeight = Ground.Data.Max();
-            _pending = Ground.Data.SequenceEqual(_waterGround.Data) ? null : hydrology;
+            _pending = _drainageGround.Data.SequenceEqual(_waterDrainageGround.Data) ? null : hydrology;
             Recomputed?.Invoke();
         }
 
@@ -175,14 +245,20 @@ namespace Polis.Sim.City
 
         /// <summary>
         /// The height of the water's surface at every vertex, in height steps (CityScale.MetersPerHeightStep) above the
-        /// map's lowest possible ground, with a fraction for the depth: the height of WaterGround where it is dry.
+        /// map's lowest possible ground, with a fraction for the depth: the height of WaterGround where it is dry. In a
+        /// lake the depth stands on the lake's own ground, even where a canal's bed is cut into WaterGround.
         /// </summary>
         public FloatMap SurfaceHeight()
         {
             var depth = _water.Depth();
             var surface = new FloatMap(Map.Size);
-            for (int i = 0; i < surface.Data.Length; i++)
-                surface.Data[i] = _waterGround.Data[i] + depth.Data[i] / CityScale.MetersPerHeightStep;
+            var vertices = _waterGround.VertexSize;
+            for (int y = 0; y < vertices.Y; y++)
+            for (int x = 0; x < vertices.X; x++)
+            {
+                var ground = _water.Bodies.At(x, y) != null && depth[x, y] > 0f ? _waterDrainageGround : _waterGround;
+                surface[x, y] = ground[x, y] + depth[x, y] / CityScale.MetersPerHeightStep;
+            }
             return surface;
         }
 
@@ -192,14 +268,14 @@ namespace Polis.Sim.City
             if (problem != DamProblem.None) throw new ArgumentException($"A dam cannot be built there: {problem}.");
         }
 
-        // Moves the water onto the new ground, the one Recompute last worked out (_pending): new bodies on it, and the water
+        // Moves the water onto the new drainage ground, the one Recompute last worked out (_pending): new bodies on it, and the water
         // standing in the old bodies poured into them.
         private void FollowEdits()
         {
             var old = _water;
-            var oldGround = _waterGround;
+            var oldGround = _waterDrainageGround;
             var hydrology = _pending;
-            var water = WaterOn(Ground, hydrology.Filled, hydrology.Flow);
+            var water = WaterOn(_drainageGround, hydrology.Filled, hydrology.Flow);
 
             foreach (var body in old.Bodies.All)
             {
@@ -229,7 +305,7 @@ namespace Polis.Sim.City
                 }
                 if (volume > within) water.Release(body.SpillVertex.x, body.SpillVertex.y, volume - within);
             }
-            var vertices = Ground.VertexSize;
+            var vertices = _drainageGround.VertexSize;
             for (int y = 0; y < vertices.Y; y++)
             for (int x = 0; x < vertices.X; x++)
             {
@@ -238,13 +314,13 @@ namespace Polis.Sim.City
             }
 
             _water = water;
-            _waterGround = Ground;
+            _waterDrainageGround = _drainageGround;
             _pending = null;
         }
 
         // New, empty surface water on the given ground and its drainage. Everything else it takes (the map's sources,
-        // its climate, the city's scale and the gates) is the same for every ground, so it is set in this one place.
+        // its climate, the city's scale and the water transfers) is the same for every ground, so it is set in this one place.
         private SurfaceWater WaterOn(HeightMap ground, HeightMap filled, FlowDirections flow) =>
-            new SurfaceWater(ground, filled, flow, Map.LocalDischarge, Map.Precipitation, Map.Temperature, CityScale.Grid, Gates);
+            new SurfaceWater(ground, filled, flow, Map.LocalDischarge, Map.Precipitation, Map.Temperature, CityScale.Grid, Transfers);
     }
 }

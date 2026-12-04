@@ -11,7 +11,7 @@ namespace Polis.Sim.Hydrology
     public struct MajorRiverSettings
     {
         /// <summary>
-        /// The river's flow where it enters the map, in cubic metres per second; 0 for no major river. About 10 is a
+        /// The river's discharge where it enters the map, in cubic metres per second; 0 for no major river. About 10 is a
         /// small river, 100 a large one; a larger river is wider and has a wider valley floor. The river always crosses
         /// the whole map, so one far wider than the map is not supported: past a few hundred on a map about a kilometre
         /// across, its valley floor covers most of the map.

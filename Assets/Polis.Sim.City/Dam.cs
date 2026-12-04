@@ -26,6 +26,9 @@ namespace Polis.Sim.City
 
         /// <summary>The crest stands more than Dam.MaxHeight above the lowest ground along the line.</summary>
         TooHigh,
+
+        /// <summary>The line meets a canal.</summary>
+        CrossesCanal,
     }
 
     /// <summary>

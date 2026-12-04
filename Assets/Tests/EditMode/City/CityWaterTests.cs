@@ -137,12 +137,12 @@ namespace Polis.Sim.City.Tests
 
         // A gate through DamAcrossTheRiver where it crosses the course: from the course vertex just above the dam to
         // the one just below it, its sill at the upper one's bed.
-        private static Gate GateThroughTheDam(CityMapState map, float rate)
+        private static Gate GateThroughTheDam(CityMapState map, float maxDischarge)
         {
             var course = map.RiverCourse;
             int k = SingleCrossing(map);
             var inlet = course[k - 1];
-            return new Gate(inlet, course[k + 1], map.Heights[inlet.x, inlet.y], rate);
+            return new Gate(inlet, course[k + 1], map.Heights[inlet.x, inlet.y], maxDischarge);
         }
 
         private static double AllTheWater(CityWater water) => water.Surface.StoredVolume + water.Surface.ReleasedVolume;
@@ -269,24 +269,24 @@ namespace Polis.Sim.City.Tests
         }
 
         [Test]
-        public void Tick_AGateThroughTheDam_LetsItsRateDownTheRiverWithinTheSeason()
+        public void Tick_AGateThroughTheDam_LetsItsMaxDischargeDownTheRiverWithinTheSeason()
         {
             var map = MapWithRiver(1f);
             var water = new CityWater(map);
             water.Edits.Add(DamAcrossTheRiver(map));
             var gate = GateThroughTheDam(map, 0.5f);
-            water.Gates.Add(gate);
+            water.Transfers.Add(gate);
             double before = AllTheWater(water);
             water.Recompute();
 
             water.Tick();
             var reservoir = water.Surface.Bodies.At(gate.Inlet.x, gate.Inlet.y);
             Assert.IsNotNull(reservoir);
-            Assert.AreEqual(0.5f, water.Surface.GateFlowOf(gate), 1e-4f);
+            Assert.AreEqual(0.5f, water.Surface.DischargeOf(gate), 1e-4f);
             float first = water.Surface.OutflowLastTick;
             double held = (AllTheWater(water) - before) / SurfaceWater.TickSeconds;
             water.Tick();
-            Assert.AreEqual(0.5f, water.Surface.GateFlowOf(gate), 1e-4f);
+            Assert.AreEqual(0.5f, water.Surface.DischargeOf(gate), 1e-4f);
             Assert.Greater(water.Surface.SpillOf(reservoir), 0f, "the reservoir never filled");
             Assert.AreEqual(1f, water.Surface.OutflowLastTick, 0.2f, "once full, the whole river runs on");
             // The gate's water leaves the map in the season it passes, so the first season loses only what filled the
@@ -301,14 +301,14 @@ namespace Polis.Sim.City.Tests
             var water = new CityWater(map);
             water.Edits.Add(DamAcrossTheRiver(map));
             var gate = GateThroughTheDam(map, 0.5f);
-            water.Gates.Add(gate);
+            water.Transfers.Add(gate);
             water.Recompute();
             for (int tick = 0; tick < 3; tick++) water.Tick();
 
             water.Recompute();
             water.Tick();
 
-            Assert.AreEqual(0.5f, water.Surface.GateFlowOf(gate), 1e-4f);
+            Assert.AreEqual(0.5f, water.Surface.DischargeOf(gate), 1e-4f);
         }
 
         [Test]
@@ -477,6 +477,115 @@ namespace Polis.Sim.City.Tests
                 double x = (double)a, y = (double)b;
                 return Math.Abs(x - y) <= 1e-6 * Math.Max(1.0, Math.Abs(x)) ? 0 : x.CompareTo(y);
             }
+        }
+
+        // Level ground 4 steps high, falling away to 3 at the east edge, with a brook entering a row from the west and
+        // running east: no noise, and no major river.
+        private static CityMapState BrookMap(float inflow)
+        {
+            var heights = new HeightMap(12, 12);
+            for (int y = 0; y <= 12; y++)
+            for (int x = 0; x <= 12; x++)
+                heights[x, y] = 16 - x;
+            var local = new FloatMap(heights.Size);
+            local[0, 4] = inflow;
+            var flow = FlowDirectionGenerator.Generate(heights);
+            var zero = new FloatMap(heights.Size);
+            return new CityMapState(heights, PitFilling.Filled(heights), FlowAccumulation.Accumulated(flow, local), local, flow,
+                new (int x, int y)[0], zero, zero, zero, zero, zero);
+        }
+
+        // From the brook northward across the slope, level.
+        private static (int x, int y)[] Northward => new[] { (3, 4), (3, 5), (3, 6), (3, 7) };
+
+        [Test]
+        public void AddCanal_ChangesTheGroundAtOnce_AndTheWaterNotAtAll_UntilTheNextTick()
+        {
+            var water = new CityWater(BrookMap(1f));
+            water.Tick();
+            var depth = water.Depth().Copy();
+            var discharge = water.Discharge().Copy();
+
+            water.AddCanal(Northward, 0.5f, new[] { (1, 1) });
+
+            Assert.AreEqual(12, water.Ground[3, 5], "the bed is not cut");
+            CollectionAssert.AreEqual(depth.Data, water.Depth().Data);
+            CollectionAssert.AreEqual(discharge.Data, water.Discharge().Data);
+            Assert.AreEqual(13, water.WaterGround[3, 5]);
+
+            water.Tick();
+
+            CollectionAssert.AreEqual(water.Ground.Data, water.WaterGround.Data);
+            Assert.AreEqual(0.5f, water.Discharge()[3, 5], 1e-5f);
+            Assert.Greater(water.Depth()[3, 5], 0f);
+            Assert.AreEqual(0.5f, water.Discharge()[8, 4], 1e-5f, "the brook keeps the rest");
+            Assert.AreEqual(0.5f, water.Discharge()[8, 7], 1e-5f, "the canal's water runs on from its end");
+        }
+
+        [Test]
+        public void AddCanal_TakingAllOfAStream_LeavesItDryBelowTheIntake()
+        {
+            var water = new CityWater(BrookMap(1f));
+            water.AddCanal(Northward, 5f);
+
+            water.Tick();
+
+            Assert.AreEqual(0f, water.Discharge()[4, 4]);
+            Assert.AreEqual(0f, water.Depth()[4, 4]);
+            Assert.AreEqual(1f, water.Discharge()[8, 7], 1e-5f);
+        }
+
+        [Test]
+        public void RemoveCanal_BeforeTheNextTick_LeavesNoTrace()
+        {
+            var map = BrookMap(1f);
+            var water = new CityWater(map);
+            var untouched = new CityWater(map);
+
+            Assert.IsTrue(water.RemoveCanal(water.AddCanal(Northward, 0.5f)));
+            water.Tick();
+            untouched.Tick();
+
+            CollectionAssert.AreEqual(map.Heights.Data, water.Ground.Data);
+            CollectionAssert.AreEqual(untouched.Depth().Data, water.Depth().Data);
+            CollectionAssert.AreEqual(untouched.Discharge().Data, water.Discharge().Data);
+            Assert.AreEqual(0, water.Canals.Count);
+        }
+
+        [Test]
+        public void AddCanal_ThatCannotBeBuilt_ThrowsAndChangesNothing()
+        {
+            var map = BrookMap(1f);
+            var water = new CityWater(map);
+
+            Assert.Throws<ArgumentException>(() => water.AddCanal(new[] { (3, 4), (4, 4) }, 1f));
+
+            Assert.AreEqual(0, water.Canals.Count);
+            Assert.AreEqual(0, water.Transfers.All.Count);
+            CollectionAssert.AreEqual(map.Heights.Data, water.Ground.Data);
+        }
+
+        [Test]
+        public void CheckDam_AcrossACanal_IsRefused()
+        {
+            var water = new CityWater(BrookMap(1f));
+            water.AddCanal(Northward, 0.5f);
+
+            Assert.AreEqual(DamProblem.CrossesCanal, water.CheckDam((1, 6), (6, 6), 15));
+            Assert.AreEqual(DamProblem.None, water.CheckDam((1, 9), (6, 9), 15));
+        }
+
+        [Test]
+        public void Tick_ADamBuiltElsewhere_KeepsTheCanalCarrying()
+        {
+            var water = new CityWater(BrookMap(1f));
+            water.AddCanal(Northward, 0.5f);
+            water.Tick();
+            water.AddDam((8, 9), (8, 11), 10);
+
+            water.Tick();
+
+            Assert.AreEqual(0.5f, water.Discharge()[3, 6], 1e-5f);
         }
     }
 }
